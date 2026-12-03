@@ -1,0 +1,96 @@
+.account-draft-empty {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.account-draft-empty p {
+  margin: 5px 0 0;
+  color: var(--muted);
+}
+
+.crypto-search-results {
+  display: grid;
+  max-height: 300px;
+  margin-top: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.crypto-result {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 10px 4px;
+  color: var(--foreground);
+  text-align: left;
+}
+
+.crypto-result:hover {
+  color: #10b981;
+}
+
+.crypto-result > span {
+  flex: 1;
+}
+
+.crypto-result strong,
+.crypto-result small {
+  display: block;
+}
+
+.crypto-result small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.crypto-quote-hint {
+  display: grid;
+  gap: 5px;
+  margin-top: 14px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface-2);
+  padding: 10px 12px;
+}
+
+.crypto-quote-hint > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.quick-register-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 14px; margin-bottom: clamp(21px,4vw,40px); }
+.quick-register-heading > span { color: var(--muted); font-size: 12px; }
+.quick-register-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .7fr); gap: clamp(30px,7vw,84px); }
+.quick-register-sidebar { min-width: 0; }
+.quick-register-sidebar section + section { margin-top: 19px; }
+.quick-expense-card { min-width: 0; }
+.quick-expense-receipt { display: grid; gap: 9px; padding: 22px 0; border-block: 1px solid var(--border); }
+.quick-expense-success { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 690; }
+.quick-expense-success > span { display: grid; place-items: center; width: 33px; height: 33px; background: var(--accent-fill); color: var(--accent); animation: receipt-check .38s cubic-bezier(.21,.72,.34,1.26) both; }
+@keyframes receipt-check { from { opacity: 0; transform: scale(.68); } to { opacity: 1; transform: scale(1); } }
+.quick-expense-receipt > strong { font-size: clamp(37px,7vw,60px); line-height: 1.1; letter-spacing: -.064em; overflow-wrap: anywhere; }
+.quick-expense-receipt > p { color: var(--muted); font-size: 14px; }
+.quick-expense-actions { display: grid; gap: 3px; margin-top: 9px; }
+.quick-expense-link { display: grid; min-height: 44px; place-items: center; color: var(--accent); font-size: 14px; font-weight: 630; }
+.quick-expense-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.quick-register-repeat h2, .quick-register-other h2 { padding-bottom: 7px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; font-weight: 650; }
+.quick-register-repeat button, .quick-register-other button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 45px; padding: 4px 3px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13px; font-weight: 620; }
+.quick-register-repeat button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-register-repeat button svg, .quick-register-other button svg { flex-shrink: 0; color: var(--accent); }
+.quick-register-repeat button:hover, .quick-register-other button:hover { background: var(--surface-2); }
+@media (max-width: 760px) {
+  .quick-register-layout { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-expense-success > span { animation: none; }
+}

@@ -1,0 +1,78 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ChartNoAxesColumnIncreasing, Landmark, LogIn, LogOut, Moon, Plus, ReceiptText, Sun, WalletCards } from "lucide-react";
+import { useFinance } from "@/lib/finance-provider";
+import { supabase } from "@/lib/supabase";
+
+const navigation = [
+  { href: "/", label: "Inicio", icon: ChartNoAxesColumnIncreasing },
+  { href: "/historial", label: "Movimientos", icon: ReceiptText },
+  { href: "/registrar", label: "Anotar", icon: Plus },
+  { href: "/cuentas", label: "Cuentas", icon: WalletCards },
+  { href: "/inversiones", label: "Inversiones", icon: Landmark },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { mode, setMode, user } = useFinance();
+  const [dark, setDark] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const saved = localStorage.getItem("mf-theme");
+    return saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+
+  function toggleTheme() {
+    const next = !dark;
+    setDark(next);
+    localStorage.setItem("mf-theme", next ? "dark" : "light");
+  }
+
+  if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) return <>{children}</>;
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#contenido">Ir al contenido</a>
+      <header className="app-header">
+        <div className="app-header-inner">
+          <Link href="/" className="brand-wordmark"><span className="brand-mark"><ReceiptText size={17} aria-hidden="true"/></span>Mis Finanzas</Link>
+          <div className="app-header-tools">
+            {user ? <>
+              <button className="app-mode" type="button" aria-label={mode === "real" ? "Cambiar a demostración" : "Cambiar a datos reales"}
+                onClick={() => setMode(mode === "real" ? "demo" : "real")}>{mode === "real" ? "Datos reales" : "Demostración"}</button>
+              <button type="button" className="app-tool" title="Cerrar sesión" aria-label="Cerrar sesión" onClick={() => supabase?.auth.signOut()}><LogOut size={18}/></button>
+            </> : <Link href="/auth" className="app-access"><LogIn size={16} aria-hidden="true"/> Ingresar</Link>}
+            <button type="button" className="app-tool" onClick={toggleTheme} aria-label={dark ? "Activar tema claro" : "Activar tema oscuro"}>{dark ? <Sun size={18}/> : <Moon size={18}/>}</button>
+          </div>
+        </div>
+      </header>
+
+      <nav className="app-nav" aria-label="Navegación principal">
+        <div className="app-nav-inner">
+          {navigation.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href;
+            const register = href === "/registrar";
+            return <Link key={href} href={href} className={register ? "app-nav-item app-nav-create" : "app-nav-item"}
+              aria-current={active ? "page" : undefined} aria-label={register ? "Anotar gasto" : undefined}>
+              <span className="app-nav-icon"><Icon size={19} aria-hidden="true"/></span><span>{label}</span>
+            </Link>;
+          })}
+        </div>
+      </nav>
+
+      <main id="contenido" className="app-main" tabIndex={-1}>
+        <div className="app-scene" key={pathname}>{children}</div>
+      </main>
+    </div>
+  );
+}

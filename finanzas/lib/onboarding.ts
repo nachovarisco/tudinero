@@ -1,0 +1,85 @@
+export type Situation = "starting" | "savings" | "investments" | "both" | "later";
+export type AccountType = "cash" | "bank" | "wallet" | "broker" | "custom";
+export type OnboardingAccountDraft = { name: string; account_type: AccountType; currency: "ARS" | "USD"; opening_balance: number };
+
+export const financialPriorities = {
+  spending: { label: "En qué se me va la plata", summary: "Gastos por categoría", metric: "Total gastado" },
+  saving: { label: "Cuánto me queda para ahorrar", summary: "Ingresos y gastos", metric: "Ingresos menos gastos" },
+  accounts: { label: "Cuánta plata tengo entre mis cuentas", summary: "Saldos por cuenta", metric: "Saldo disponible" },
+};
+
+export const financialObstacles = {
+  forgetting: { label: "Me olvido de anotar gastos", action: "Anotar un gasto", href: "/registrar", description: "Empezá con el último gasto que recuerdes." },
+  scattered: { label: "Tengo plata en distintos lugares", action: "Organizar mis cuentas", href: "/cuentas", description: "Empezá por la cuenta o billetera que más usás." },
+  review: { label: "Tengo los datos dispersos y nunca los reviso", action: "Revisar mis movimientos", href: "/historial", description: "Usá el historial para encontrar gastos por fecha o categoría." },
+};
+
+export const financialRoutines = {
+  immediate: { label: "Apenas hago un gasto", description: "Anotá cada gasto en el momento, mientras todavía lo tenés fresco." },
+  daily: { label: "Al cerrar el día", description: "Juntá los gastos del día y anotalos de una vez." },
+  weekly: { label: "Una vez por semana", description: "Reservá un rato para anotar pendientes y revisar tus totales." },
+};
+
+export type FinancialPreferences = {
+  priority: keyof typeof financialPriorities;
+  obstacle: keyof typeof financialObstacles;
+  routine: keyof typeof financialRoutines;
+};
+
+export function readFinancialPreferences(value: unknown): FinancialPreferences | undefined {
+  if (!value || typeof value !== "object") return;
+  const { priority, obstacle, routine } = value as Partial<FinancialPreferences>;
+  if (priority && obstacle && routine && Object.hasOwn(financialPriorities, priority)
+    && Object.hasOwn(financialObstacles, obstacle) && Object.hasOwn(financialRoutines, routine)) {
+    return { priority, obstacle, routine };
+  }
+}
+
+export type OnboardingAnswers = {
+  motivations: string[];
+  situation: Situation | null;
+  goals: string[];
+  customGoal: string;
+  accountsConfigured: boolean | null;
+  accountDrafts: OnboardingAccountDraft[];
+  portfolioDrafts: string[];
+  completedAt: string | null;
+  preferences?: FinancialPreferences;
+};
+
+export const emptyOnboardingAnswers: OnboardingAnswers = {
+  motivations: [],
+  situation: null,
+  goals: [],
+  customGoal: "",
+  accountsConfigured: null,
+  accountDrafts: [],
+  portfolioDrafts: [],
+  completedAt: null,
+};
+
+export const onboardingStorageKey = "mis-finanzas:onboarding";
+
+export function getOnboardingStorageKey(userId?: string | null) {
+  return userId ? `${onboardingStorageKey}:${userId}` : onboardingStorageKey;
+}
+
+export function loadOnboarding(userId?: string | null): OnboardingAnswers {
+  if (typeof window === "undefined") return emptyOnboardingAnswers;
+  try {
+    const saved = localStorage.getItem(getOnboardingStorageKey(userId));
+    return saved ? { ...emptyOnboardingAnswers, ...JSON.parse(saved) } : emptyOnboardingAnswers;
+  } catch {
+    return emptyOnboardingAnswers;
+  }
+}
+
+export function saveOnboarding(answers: OnboardingAnswers, userId?: string | null) {
+  if (typeof window !== "undefined") {
+    localStorage.setItem(getOnboardingStorageKey(userId), JSON.stringify(answers));
+  }
+}
+
+export function isOnboardingComplete(userId?: string | null) {
+  return typeof window !== "undefined" && Boolean(loadOnboarding(userId).completedAt);
+}
