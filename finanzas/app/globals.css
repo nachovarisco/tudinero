@@ -174,6 +174,28 @@ button:disabled { cursor: default; }
 .error-message, .guided-error { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--background)); color: var(--danger); }
 .history-modal-backdrop { position: fixed; z-index: 60; inset: 0; display: flex; align-items: center; justify-content: center; padding: 13px; background: #0c1e16a6; }
 .history-modal { width: min(100%, 570px); max-height: 90dvh; overflow: auto; overscroll-behavior: contain; padding: clamp(16px, 4vw, 29px); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); animation: app-enter .24s var(--ease-out); }
+.management-dialog { position: fixed; inset: 0; width: min(calc(100% - 26px), 480px); max-height: 88dvh; margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: var(--foreground); animation: app-enter .2s var(--ease-out); }
+.management-dialog::backdrop { background: #0c1e1666; }
+.management-dialog-menu { inset: var(--management-top) auto var(--management-bottom) var(--management-left); width: min(calc(100% - 24px), 258px); margin: 0; border-radius: 17px; }
+.management-dialog-menu::backdrop { background: transparent; }
+.management-panel { padding: 18px; }
+.management-dialog-menu .management-panel { padding: 8px; }
+.management-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.management-heading h2 { padding-block: 7px; font-family: var(--font-display); font-size: 21px; font-weight: 710; line-height: 1.2; overflow-wrap: anywhere; }
+.management-dialog-menu .management-heading { padding-inline: 9px 0; }
+.management-dialog-menu .management-heading h2 { font-size: 14px; }
+.management-action { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 9px; border-radius: 9px; color: var(--foreground); text-align: left; font-size: 14px; font-weight: 620; }
+.management-action svg { flex: none; color: var(--muted); }
+.management-action:hover { background: var(--surface-2); }
+.management-action-danger { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 9px 9px; }
+.management-action-danger, .management-action-danger svg { color: var(--danger); }
+.management-copy { margin-block: 8px 12px; color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.management-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.management-archive { margin-top: 14px; padding-block: 6px; border-bottom: 1px solid var(--border); }
+.management-archive > summary { min-height: 44px; padding-block: 11px; color: var(--accent); font-size: 14px; font-weight: 650; }
+.portfolio-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 58px; padding-block: 7px; border-bottom: 1px solid var(--border); }
+.portfolio-row h3 { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.portfolio-row p { margin-top: 4px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 
 .guided-shell { display: flex; justify-content: center; }
 .guided-main, .guided-card, .guided-success { position: relative; width: min(100%, 610px); }
@@ -240,6 +262,11 @@ button:disabled { cursor: default; }
   .account-card { gap: 2px 7px; }
   .account-card > strong { font-size: 14px; }
   .account-card .icon-button { width: 27px; }
+  .account-card .management-trigger { width: 44px; }
+  .management-dialog, .management-dialog-menu { inset: auto 0 0; width: 100%; max-width: none; max-height: 80dvh; margin: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; animation-name: sheet-enter; }
+  .management-dialog-menu::backdrop { background: #0c1e1666; }
+  .management-dialog .management-panel { padding: 15px 16px max(17px, env(safe-area-inset-bottom)); }
+  .management-action { min-height: 48px; }
   .history-modal-backdrop { align-items: end; padding: 0; }
   .history-modal { max-height: 88dvh; padding-bottom: max(18px, env(safe-area-inset-bottom)); border-radius: var(--radius-panel) var(--radius-panel) 0 0; animation-name: sheet-enter; }
   .filters input, .filters select { font-size: 16px; }
@@ -252,6 +279,6 @@ button:disabled { cursor: default; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-scene, .guided-scene, .history-modal, .app-loading > span { animation: none; }
+  .app-scene, .guided-scene, .history-modal, .management-dialog, .app-loading > span { animation: none; }
   .app-nav-inner::before, .app-nav-item, .app-nav-item::after, .app-nav-create .app-nav-icon, .guided-progress span, .register-button, .secondary-button, .icon-button, .field :is(input, select, textarea), .module-option input::before { transition: none; }
 }

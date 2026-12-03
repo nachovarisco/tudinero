@@ -62,8 +62,11 @@ function InvestmentForm({ owner }: { owner?: string }) {
     const controller = new AbortController();
     Promise.all([
       client.from("accounts").select("id,name,currency").eq("user_id", owner).eq("is_active", true).order("name").abortSignal(controller.signal),
-      client.from("investment_portfolios").select("id,name").eq("user_id", owner).order("name").abortSignal(controller.signal),
-    ]).then(([accounts, portfolios]) => {
+      client.from("investment_portfolios").select("id,name").eq("user_id", owner).eq("is_active", true).order("name").abortSignal(controller.signal),
+    ]).then(async ([accounts, portfolios]) => {
+      if (portfolios.error?.code === "42703" || portfolios.error?.code === "PGRST204") {
+        portfolios = await client.from("investment_portfolios").select("id,name").eq("user_id", owner).order("name").abortSignal(controller.signal);
+      }
       if (controller.signal.aborted) return;
       if (accounts.error || portfolios.error) setLoadError(true);
       else setData({ accounts: (accounts.data ?? []) as Data["accounts"], portfolios: portfolios.data ?? [] });

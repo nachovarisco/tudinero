@@ -131,7 +131,7 @@ export default function DashboardContent() {
   const localAnswers = useMemo(() => loadOnboarding(owner), [owner]);
   const [profile, setProfile] = useState<{ owner: string; goal?: FinancialPreferences["priority"]; preferences?: FinancialPreferences }>();
   const [activity, setActivity] = useState<{ owner: string; movements: Movement[]; error: boolean }>();
-  const [accountData, setAccountData] = useState<{ owner: string; accounts: Balance[]; error: boolean }>();
+  const [accountData, setAccountData] = useState<{ owner: string; accounts: (Balance & { isActive: boolean })[]; error: boolean }>();
   const [investmentCost, setInvestmentCost] = useState<{ owner: string; totals: Record<Currency, number> | null }>();
   const [period, setPeriod] = useState<Period>("month");
   const [selectedCurrency, setSelectedCurrency] = useState<Currency>("ARS");
@@ -158,10 +158,10 @@ export default function DashboardContent() {
     loadMovementHistory(client, owner, controller.signal).then((movements) => {
       if (!controller.signal.aborted) setActivity({ owner, movements: movements ?? [], error: movements === null });
     });
-    client.from("account_balances").select("name,currency,balance").eq("user_id", owner).eq("is_active", true).abortSignal(controller.signal)
+    client.from("account_balances").select("name,currency,balance,is_active").eq("user_id", owner).abortSignal(controller.signal)
       .then(({ data, error }) => {
         if (controller.signal.aborted) return;
-        const accounts = (data ?? []).map((item) => ({ name: String(item.name), currency: item.currency as Currency, balance: Number(item.balance) }));
+        const accounts = (data ?? []).map((item) => ({ name: String(item.name), currency: item.currency as Currency, balance: Number(item.balance), isActive: item.is_active }));
         setAccountData({ owner, accounts, error: Boolean(error) });
       });
     return () => controller.abort();
@@ -190,12 +190,13 @@ export default function DashboardContent() {
   const demo = mode === "demo";
   const currency = demo ? "ARS" : selectedCurrency;
   const movements = activity?.owner === owner ? activity?.movements : undefined;
-  const balances = accountData?.owner === owner ? accountData?.accounts : undefined;
+  const allAccounts = accountData?.owner === owner ? accountData?.accounts : undefined;
+  const balances = useMemo(() => allAccounts?.filter(account => account.isActive), [allAccounts]);
   const stats = useMemo(() => summarize(movements ?? [], balances ?? [], currency, period), [movements, balances, currency, period]);
   const today = expenseDate();
   const week = useMemo(() => !demo && movements && !activity?.error ? weeklySpending(movements, currency, today) : null,
     [demo, movements, activity?.error, currency, today]);
-  const needsAccount = !demo && Boolean(owner) && balances?.length === 0 && !accountData?.error;
+  const needsAccount = !demo && Boolean(owner) && allAccounts?.length === 0 && !accountData?.error;
 
   useEffect(() => {
     if (needsAccount) router.replace(financialSetupHref);
@@ -206,8 +207,9 @@ export default function DashboardContent() {
 
   const totals = demo ? demoTotals : stats;
   const ownInvestmentCost = investmentCost?.owner === owner ? investmentCost?.totals : undefined;
+  const totalAccountBalance = allAccounts?.reduce((sum, account) => account.currency === currency ? sum + account.balance : sum, 0) ?? 0;
   const registeredWorth = accountData?.error || (modules.includeInvestments && !ownInvestmentCost)
-    ? undefined : totals.balance + (modules.includeInvestments ? ownInvestmentCost?.[currency] ?? 0 : 0);
+    ? undefined : totalAccountBalance + (modules.includeInvestments ? ownInvestmentCost?.[currency] ?? 0 : 0);
   const categories = demo ? demoCategories : stats.categories;
   const trend = demo ? demoTrend : stats.trend;
   const priority = goal ?? preferences?.priority ?? "accounts";
@@ -284,7 +286,7 @@ export default function DashboardContent() {
 
     {!demo && modulesReady && <div className="overview-worth">
       <div><h2>Patrimonio registrado · {currency}</h2>
-        <p>{modules.includeInvestments ? ownInvestmentCost === null ? "Revisá la base de costo de las inversiones." : "Cuentas activas e inversiones al costo." : "Saldos de cuentas activas."}</p></div>
+        <p>{modules.includeInvestments ? ownInvestmentCost === null ? "Revisá la base de costo de las inversiones." : "Saldos de cuentas e inversiones al costo." : "Saldos de cuentas, incluidas las archivadas."}</p></div>
       <strong>{registeredWorth === undefined ? "—" : expenseMoney(registeredWorth, currency)}</strong>
     </div>}
 

@@ -8,7 +8,7 @@ import { getDemoMovements } from "@/lib/demo-data";
 import { supabase } from "@/lib/supabase";
 import { useFinance } from "@/lib/finance-provider";
 import { useModules } from "@/lib/module-provider";
-import { expenseDate, expenseMoney, parseExpenseAmount } from "@/lib/expense-entry";
+import { expenseDate, expenseMoney, parseExpenseAmount, parseSignedAmount } from "@/lib/expense-entry";
 import { movementCsv, type MovementCsvRow } from "@/lib/movement-csv";
 import { loadMovementHistory, type HistoryMovement } from "@/lib/movement-history";
 import { resolveTransferAmounts } from "@/lib/transfer-amounts";
@@ -89,9 +89,10 @@ export default function HistorialPage() {
   const saveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editing || !supabase || !owner || busy) return;
-    const amount = parseExpenseAmount(editAmount);
-    if (amount === null || amount <= 0) {
-      setError("El importe debe ser mayor que cero.");
+    const adjustment = editing.type === "adjustment";
+    const amount = adjustment ? parseSignedAmount(editAmount) : parseExpenseAmount(editAmount);
+    if (amount === null || (adjustment ? amount === 0 : amount <= 0)) {
+      setError(adjustment ? "Ingresá un ajuste distinto de cero." : "El importe debe ser mayor que cero.");
       return;
     }
     if (!editDate) { setError("Elegí una fecha válida."); return; }
@@ -223,7 +224,8 @@ export default function HistorialPage() {
         {mode === "demo" ? demoItems.map((m) => <div className="movement-row" key={m.id}><span className={`movement-icon ${m.type}`}><Pencil size={15}/></span><div className="min-w-0 flex-1"><strong>{m.description}</strong><span>{m.category} · {m.account} · {m.date}</span></div><strong className={m.amount > 0 ? "positive" : ""}>{m.amount > 0 ? "+" : ""}{expenseMoney(m.amount, m.currency)}</strong></div>) : realItems.map((movement) => {
           const investment = movement.investment_operations[0];
           const isInvestment = movement.type === "investment_buy" || movement.type === "investment_sell";
-          const outgoing = movement.type === "expense" || movement.type === "transfer" || movement.type === "investment_buy" || movement.type === "fee";
+          const outgoing = movement.type === "expense" || movement.type === "transfer" || movement.type === "investment_buy" || movement.type === "fee"
+            || (movement.type === "adjustment" && movement.amount < 0);
           const positive = movement.type === "income" || movement.type === "yield" || movement.type === "investment_sell";
           const destinationAmount = movement.destination_amount ?? (movement.destination?.currency === movement.currency ? movement.amount : null);
           return <div className="movement-row" key={movement.id}>
@@ -232,7 +234,7 @@ export default function HistorialPage() {
               <strong>{movement.description || movementLabels[movement.type]}</strong>
               <span>{movement.category?.name || movementLabels[movement.type]} · {movement.account?.name || "Cuenta"}{movement.destination?.name ? ` → ${movement.destination.name}` : ""} · {movement.occurred_at.slice(0, 10)}</span>
             </div>
-            <div className="movement-values"><strong className={positive ? "positive" : ""}>{outgoing ? "−" : "+"}{expenseMoney(movement.amount, movement.currency)}</strong>
+            <div className="movement-values"><strong className={positive ? "positive" : ""}>{outgoing ? "−" : "+"}{expenseMoney(Math.abs(movement.amount), movement.currency)}</strong>
               {movement.type === "transfer" && movement.destination && destinationAmount !== null && <span>+{expenseMoney(destinationAmount, movement.destination.currency)}</span>}
             </div>
             {investment ? showInvestments && <Link className="icon-button ml-2" aria-label="Editar operación de inversión" href={`/inversiones#operacion-${investment.id}`}><Pencil size={16}/></Link> : !isInvestment && <>

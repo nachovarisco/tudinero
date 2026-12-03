@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LogIn, UserPlus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useFinance } from "@/lib/finance-provider";
-import { financialSetupHref, hasActiveAccount } from "@/lib/financial-setup";
+import { financialSetupHref, hasAccount } from "@/lib/financial-setup";
 import { newUserModules } from "@/lib/modules";
 import { emptyOnboardingAnswers, getOnboardingStorageKey, loadOnboarding, saveOnboarding, type OnboardingAnswers } from "@/lib/onboarding";
 
@@ -112,8 +112,7 @@ export default function AuthPage() {
         if (error) throw error;
       }
       if (!active) return;
-      const hasAccount = await hasActiveAccount(client, user.id);
-      const target = hasAccount ? "/" : financialSetupHref;
+      const target = await hasAccount(client, user.id) ? "/" : financialSetupHref;
       if (active && window.location.pathname === "/auth") router.replace(target);
     }
     prepare().catch(() => {

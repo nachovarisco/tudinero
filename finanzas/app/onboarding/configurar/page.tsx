@@ -7,7 +7,7 @@ import { ArrowRight } from "lucide-react";
 import { AccountCreator } from "@/components/account-creator";
 import { BrandWordmark } from "@/components/brand-wordmark";
 import { useFinance } from "@/lib/finance-provider";
-import { hasActiveAccount } from "@/lib/financial-setup";
+import { hasAccount } from "@/lib/financial-setup";
 import { supabase } from "@/lib/supabase";
 import "./setup.css";
 
@@ -35,8 +35,8 @@ function SignedInSetup({ userId }: { userId: string }) {
     const client = supabase;
     if (!client) return;
     let active = true;
-    hasActiveAccount(client, userId).then((hasAccount) => {
-      if (active) setStatus(hasAccount ? "ready" : "missing");
+    hasAccount(client, userId, true).then((exists) => {
+      if (active) setStatus(exists ? "ready" : "missing");
     }).catch(() => {
       if (active) setStatus("error");
     });

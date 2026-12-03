@@ -2,8 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const financialSetupHref = "/onboarding/configurar";
 
-export async function hasActiveAccount(client: SupabaseClient, userId: string) {
-  const { data, error } = await client.from("accounts").select("id").eq("user_id", userId).eq("is_active", true).limit(1);
+export async function hasAccount(client: SupabaseClient, userId: string, activeOnly = false) {
+  const query = client.from("accounts").select("id").eq("user_id", userId);
+  const { data, error } = await (activeOnly ? query.eq("is_active", true) : query).limit(1);
   if (error) throw error;
   return data.length > 0;
 }

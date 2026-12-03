@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Pencil, Plus, TrendingUp, X } from "lucide-react";
+import { Archive, ArchiveRestore, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
+import { ManagementDialog, ManagementMenu } from "@/components/management-menu";
+import { ManagedEntityRemoval } from "@/components/managed-entity-removal";
+import { ManagedEntityArchive } from "@/components/managed-entity-archive";
 import { supabase } from "@/lib/supabase";
 import { useFinance } from "@/lib/finance-provider";
 import { useModules } from "@/lib/module-provider";
@@ -27,7 +30,8 @@ type Operation = {
   asset: { id: string; symbol: string; name: string; type: string; currency: "ARS" | "USD" } | null;
 };
 
-type Portfolio = { id: string; name: string };
+type Portfolio = { id: string; name: string; description: string | null; is_active: boolean };
+type PortfolioAction = { kind: "edit" | "archive" | "remove"; portfolio: Portfolio };
 type AccountOption = Pick<Account, "id" | "name" | "currency" | "is_active">;
 type OperationRow = Omit<Operation, "platform" | "calculated_cash" | "asset" | "movement"> & {
   platform?: string | null;
@@ -60,19 +64,25 @@ function InvestmentOverview() {
   const editInFlight = useRef(false);
   const [showPortfolioForm, setShowPortfolioForm] = useState(false);
   const [portfolioName, setPortfolioName] = useState("");
+  const [portfolioAction, setPortfolioAction] = useState<PortfolioAction | null>(null);
+  const [portfolioNotice, setPortfolioNotice] = useState("");
   const [error, setError] = useState("");
   const [quotes, setQuotes] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (mode !== "real" || !supabase || !userId) return;
     const controller = new AbortController();
-    supabase
-      .from("investment_portfolios")
-      .select("id,name")
-      .eq("user_id", userId)
-      .order("name")
-      .abortSignal(controller.signal)
-      .then(({ data, error: queryError }) => {
+    const client = supabase;
+    client.from("investment_portfolios").select("id,name,description,is_active").eq("user_id", userId)
+      .order("name").abortSignal(controller.signal).then(async ({ data, error: queryError }) => {
+        if (queryError?.code === "42703" || queryError?.code === "PGRST204") {
+          const legacy = await client.from("investment_portfolios").select("id,name").eq("user_id", userId)
+            .order("name").abortSignal(controller.signal);
+          if (controller.signal.aborted) return;
+          if (legacy.error) setError(legacy.error.message);
+          else setPortfolios(legacy.data.map(portfolio => ({ ...portfolio, description: null, is_active: true })));
+          return;
+        }
         if (controller.signal.aborted) return;
         if (queryError) setError(queryError.message);
         else setPortfolios(data ?? []);
@@ -88,7 +98,6 @@ function InvestmentOverview() {
         if (queryError) setError(queryError.message);
         else setAccounts((data ?? []) as AccountOption[]);
       });
-    const client = supabase;
     const loadOperations = async () => {
       const rows: Operation[] = [];
       const pageSize = 500;
@@ -169,11 +178,11 @@ function InvestmentOverview() {
   }, [positions]);
 
   const portfolioTotals = useMemo(() => {
-    const totals = new Map<string, { name: string; cost: number; current: number; currency: "ARS" | "USD" }>();
+    const totals = new Map<string, { portfolioId: string | null; cost: number; current: number; currency: "ARS" | "USD" }>();
     for (const position of positions) {
       const key = `${position.portfolioId ?? "sin-cartera"}:${position.currency}`;
       const entry = totals.get(key) ?? {
-        name: position.portfolioName,
+        portfolioId: position.portfolioId,
         cost: 0,
         current: 0,
         currency: position.currency,
@@ -204,7 +213,7 @@ function InvestmentOverview() {
       .select("id,name")
       .single();
     if (insertError) { setError(insertError.message); return; }
-    setPortfolios((items) => [...items, data as Portfolio].sort((a, b) => a.name.localeCompare(b.name)));
+    setPortfolios((items) => [...items, { ...data, is_active: true, description: null }].sort((a, b) => a.name.localeCompare(b.name)));
     setPortfolioName("");
     setShowPortfolioForm(false);
   };
@@ -269,13 +278,44 @@ function InvestmentOverview() {
   };
 
   if (mode === "real") {
+    function portfolioRow(portfolio: Portfolio) {
+      const choose = (kind: PortfolioAction["kind"]) => () => { setPortfolioNotice(""); setPortfolioAction({ kind, portfolio }); };
+      const values = portfolioTotals.filter(total => total.portfolioId === portfolio.id);
+      return <article key={portfolio.id} className="portfolio-row">
+        <div><h3>{portfolio.name}</h3>{portfolio.description && <p>{portfolio.description}</p>}
+          {values.map(total => <p key={total.id}>
+            {total.currency} · {money(total.current, total.currency)} · {total.current >= total.cost ? "+" : ""}{money(total.current - total.cost, total.currency)} vs. costo
+          </p>)}
+        </div>
+        <ManagementMenu label={portfolio.name} actions={[
+          { label: "Editar portfolio", icon: Pencil, select: choose("edit") },
+          { label: portfolio.is_active ? "Archivar portfolio" : "Reactivar portfolio", icon: portfolio.is_active ? Archive : ArchiveRestore, select: choose("archive") },
+          { label: "Eliminar portfolio", icon: Trash2, select: choose("remove"), destructive: true },
+        ]}/>
+      </article>;
+    }
+
+    const activePortfolios = portfolios.filter(portfolio => portfolio.is_active);
+    const archivedPortfolios = portfolios.filter(portfolio => !portfolio.is_active);
+
     return <>
       <div className="page-heading"><h1 className="page-title">Inversiones</h1><Link href="/inversiones/registrar" className="register-button"><Plus size={18}/>Registrar inversión</Link></div>
       {error && <p className="error-message mb-3">{error}</p>}
       {basis.inconsistent && <p className="error-message mb-3">Hay ventas históricas con unidades insuficientes en su cartera y moneda. Revisá esas operaciones antes de usar los totales.</p>}
       <button className="secondary-button mb-3" onClick={() => setShowPortfolioForm(true)}><Plus size={16}/>Nueva cartera</button>
       {showPortfolioForm && <form className="card mb-3 form-grid" onSubmit={createPortfolio}><label className="field sm-span"><span>Nombre de la cartera</span><input value={portfolioName} onChange={(event) => setPortfolioName(event.target.value)} placeholder="Ej. Cripto ahorro" required/></label><div className="sm-span flex gap-2"><button className="register-button h-11 flex-1 justify-center" type="submit">Crear cartera</button><button className="icon-button h-11 w-11" type="button" aria-label="Cancelar" onClick={() => setShowPortfolioForm(false)}><X size={16}/></button></div></form>}
-      {portfolios.length > 0 && <section className="card mb-3"><p className="eyebrow">Tus carteras</p>{portfolioTotals.length > 0 ? <div className="mt-2 grid gap-2 sm:grid-cols-2">{portfolioTotals.map((portfolio) => { const profit = portfolio.current - portfolio.cost; return <article className="movement-row" key={portfolio.id}><div className="min-w-0 flex-1"><strong>{portfolio.name}</strong><span>Valor actual estimado</span></div><div className="text-right"><strong>{money(portfolio.current, portfolio.currency)}</strong><span>{profit >= 0 ? "+" : ""}{money(profit, portfolio.currency)}</span></div></article>; })}</div> : <div className="mt-2 flex flex-wrap gap-2">{portfolios.map((portfolio) => <span className="demo-badge" key={portfolio.id}>{portfolio.name}</span>)}</div>}</section>}
+      {portfolioNotice && <p className="success-message mb-3" role="status">{portfolioNotice}</p>}
+      {portfolios.length > 0 && <section className="card mb-3" aria-labelledby="portfolio-heading">
+        <div className="card-heading"><h2 id="portfolio-heading">Tus portfolios</h2></div>
+        {activePortfolios.map(portfolioRow)}
+        {portfolioTotals.filter(total => !total.portfolioId).map(total => <div className="portfolio-row" key={total.id}>
+          <div><h3>Sin cartera</h3><p>{total.currency} · {money(total.current, total.currency)} · {total.current >= total.cost ? "+" : ""}{money(total.current - total.cost, total.currency)} vs. costo</p></div>
+        </div>)}
+        {archivedPortfolios.length > 0 && <details className="management-archive">
+          <summary>Portfolios archivados · {archivedPortfolios.length}</summary>
+          {archivedPortfolios.map(portfolioRow)}
+        </details>}
+      </section>}
       <article className="investment-summary"><div><span>Costo invertido ARS</span><strong>{money(totals.ARS, "ARS")}</strong></div><div><span>Costo invertido USD</span><strong>{money(totals.USD, "USD")}</strong></div></article>
       <section className="card mt-3"><div className="card-heading"><h2>Cartera</h2></div>{positions.length ? positions.map((position) => {
         const quote = quotes[position.quoteKey];
@@ -324,7 +364,8 @@ function InvestmentOverview() {
                 </select></label>}
                 <label className="field"><span>Cartera</span><select name="portfolio" defaultValue={operation.portfolio_id ?? ""}>
                   <option value="">Sin cartera</option>
-                  {portfolios.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  {portfolios.filter(item => item.is_active || item.id === operation.portfolio_id).map((item) =>
+                    <option key={item.id} value={item.id}>{item.name}{item.is_active ? "" : " · Archivado"}</option>)}
                 </select></label>
                 <label className="field"><span>Fecha</span><input name="date" type="date" defaultValue={operation.occurred_at.slice(0, 10)} required/></label>
                 {!opening && <label className="field"><span>Descripción</span><input name="description" defaultValue={operation.movement?.description ?? ""}/></label>}
@@ -338,6 +379,27 @@ function InvestmentOverview() {
           })}
         </div>
       </section>
+      {portfolioAction?.kind === "edit" && userId && <PortfolioEdit portfolio={portfolioAction.portfolio} owner={userId} onClose={() => setPortfolioAction(null)}
+        onSaved={updated => {
+          setPortfolios(items => items.map(item => item.id === updated.id ? updated : item).sort((a, b) => a.name.localeCompare(b.name)));
+          setPortfolioAction(null);
+          setPortfolioNotice("Portfolio actualizado.");
+        }}/>}
+      {portfolioAction?.kind === "archive" && userId && <ManagedEntityArchive kind="portfolio" owner={userId}
+        id={portfolioAction.portfolio.id} name={portfolioAction.portfolio.name} active={portfolioAction.portfolio.is_active}
+        onClose={() => setPortfolioAction(null)} onSaved={() => {
+          const { id, is_active } = portfolioAction.portfolio;
+          setPortfolios(items => items.map(item => item.id === id ? { ...item, is_active: !is_active } : item));
+          setPortfolioAction(null);
+          setPortfolioNotice(is_active ? "Portfolio archivado." : "Portfolio reactivado.");
+        }}/>}
+      {portfolioAction?.kind === "remove" && <ManagedEntityRemoval kind="portfolio" id={portfolioAction.portfolio.id} name={portfolioAction.portfolio.name}
+        onClose={() => setPortfolioAction(null)} onArchive={portfolioAction.portfolio.is_active ? () => setPortfolioAction({ ...portfolioAction, kind: "archive" }) : undefined}
+        onRemoved={() => {
+          setPortfolios(items => items.filter(item => item.id !== portfolioAction.portfolio.id));
+          setPortfolioAction(null);
+          setPortfolioNotice("Portfolio eliminado.");
+        }}/>}
     </>;
   }
 
@@ -349,4 +411,49 @@ function InvestmentOverview() {
     <article className="investment-summary"><div><span>Valor ficticio del portafolio</span><strong>$685.000</strong></div><div className="portfolio-change"><TrendingUp size={18}/>Datos demo</div></article>
     <section className="card mt-3"><div className="card-heading"><div><p className="eyebrow">Activos ficticios</p><h2>Posiciones</h2></div></div>{demoAssets.map((asset) => <div className="movement-row" key={asset.symbol}><span className="asset-icon">{asset.symbol.slice(0, 1)}</span><div className="min-w-0 flex-1"><strong>{asset.name}</strong><span>{asset.amount} · {asset.symbol}</span></div><div className="text-right"><strong>{asset.value}</strong></div></div>)}</section>
     <p className="demo-note">Datos ficticios de demostración. En datos reales, las cotizaciones disponibles se actualizan automáticamente.</p></>;
+}
+
+function PortfolioEdit({ portfolio, owner, onClose, onSaved }: {
+  portfolio: Portfolio; owner: string; onClose: () => void; onSaved: (portfolio: Portfolio) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || busy) return;
+    const fields = new FormData(event.currentTarget);
+    const name = String(fields.get("name")).trim();
+    const description = String(fields.get("description")).trim() || null;
+    if (!name) { setError("Ingresá un nombre."); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const { data, error } = await supabase.from("investment_portfolios").update({ name, description })
+        .eq("id", portfolio.id).eq("user_id", owner).select("id,name,description,is_active").maybeSingle();
+      if (error || !data) {
+        setError(error?.code === "23505" ? "Ya tenés un portfolio con ese nombre."
+          : error?.code === "PGRST204" ? "Falta aplicar la migración de gestión."
+            : "No pudimos guardar los cambios.");
+        return;
+      }
+      onSaved(data);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <ManagementDialog title="Editar portfolio" onClose={onClose} busy={busy}>
+    <form onSubmit={save}>
+      <fieldset className="form-grid" disabled={busy}>
+        <label className="field sm-span"><span>Nombre</span><input name="name" defaultValue={portfolio.name} required maxLength={80}/></label>
+        <label className="field sm-span"><span>Descripción u objetivo (opcional)</span>
+          <textarea name="description" defaultValue={portfolio.description ?? ""} maxLength={160} rows={2}/>
+        </label>
+      </fieldset>
+      {error && <p className="error-message" role="alert">{error}</p>}
+      <div className="management-footer"><button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancelar</button>
+        <button className="register-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar cambios"}</button></div>
+    </form>
+  </ManagementDialog>;
 }

@@ -26,6 +26,13 @@ export function parseExpenseAmount(value: string): number | null {
   return Number.isSafeInteger(cents) ? cents / 100 : null;
 }
 
+export function parseSignedAmount(value: string): number | null {
+  const text = value.trim();
+  const negative = text.startsWith("-");
+  const magnitude = parseExpenseAmount(negative ? text.slice(1) : text);
+  return magnitude === null ? null : negative ? -magnitude : magnitude;
+}
+
 const phraseMoney = String.raw`(?:(US\s*\$|USD|ARS|\$)\s*)?(\d+(?:[.,]\d+)*)`;
 const conceptThenAmount = new RegExp(String.raw`^(.+?)\s+${phraseMoney}$`, "iu");
 const amountThenConcept = new RegExp(String.raw`^(?:gast[eé]|pagu[eé])\s+${phraseMoney}\s+(?:en|por)\s+(.+)$`, "iu");

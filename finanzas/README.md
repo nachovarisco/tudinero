@@ -40,6 +40,7 @@ Abrir http://localhost:3000.
    - `supabase/migrations/20261129_investment_portfolios.sql`
    - `supabase/migrations/20261201_edit_investment_operations.sql`
    - `supabase/migrations/20261203_personalization_and_opening_positions.sql`
+   - `supabase/migrations/20261203150000_account_and_portfolio_management.sql`
 3. Copiar `.env.example` a `.env.local`.
 4. Completar `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 5. Habilitar Email/Password en Authentication → Providers.
@@ -48,6 +49,8 @@ Abrir http://localhost:3000.
 Si el proyecto tiene el esquema base pero todavía no tiene edición de inversiones, ejecutá `20261129_investment_portfolios.sql`, `20261201_edit_investment_operations.sql` y por último la migración del 3 de diciembre.
 
 Para actualizar una instalación que ya tiene la edición de inversiones, aplicá únicamente `20261203_personalization_and_opening_positions.sql`. Esa migración reemplaza las funciones de registro y edición, por lo que los scripts anteriores se aplican antes.
+
+Si ya aplicaste la migración de personalización y posiciones iniciales, para habilitar el menú de gestión aplicá `20261203150000_account_and_portfolio_management.sql`.
 
 La clave anon de Supabase puede exponerse al navegador. Nunca colocar claves `service_role` ni secretos de OpenAI en variables públicas.
 
@@ -96,9 +99,17 @@ La cartera calcula el costo promedio por activo, cartera y moneda. Al editar, el
 
 - **Auditoría.** Antes de los cambios, el flujo de inversiones tenía ocho pantallas, ingresaba manualmente el débito y agrupaba el costo por símbolo. Cuentas y Registro de gastos ya tenían sus propios flujos. El cierre semanal y el CSV de movimientos ya estaban disponibles.
 - **Personalización.** En **Configuración → Personalizá tu Fluo** podés ocultar Inversiones y decidir por separado si su costo integra el patrimonio registrado. Las preferencias reales se guardan en el perfil. La demo usa el almacenamiento del navegador. Los movimientos de efectivo vinculados siguen en el historial.
-- **Patrimonio registrado.** Suma saldos de cuentas activas y, según tu preferencia, el costo de las posiciones vigentes. ARS y USD se muestran por separado. Cuando Inversiones está oculto se evita consultar cotizaciones. Para incluirla en el patrimonio alcanza con consultar cantidades y costos.
+- **Patrimonio registrado.** Suma saldos de cuentas y, según tu preferencia, el costo de las posiciones vigentes. El saldo disponible usa solo cuentas activas. ARS y USD se muestran por separado. Cuando Inversiones está oculto se evita consultar cotizaciones. Para incluirla en el patrimonio alcanza con consultar cantidades y costos.
 - **Verificación.** `npm test`, `npm run lint` y `npm run build`. La prueba SQL en `supabase/tests/personalization_and_opening_positions.sql` usa dos usuarios ficticios en una base aislada. Verifica apertura, compras, ventas, reintentos, edición, saldos y aislamiento. La migración también se probó dos veces sobre un esquema con una compra previa y su movimiento vinculado.
 - **Pendientes de aceptación.** Aplicar la migración en un entorno autorizado y probar el flujo con usuarios de prueba en Safari y con la PWA del iPhone. Los otros módulos pueden guardar preferencias para cuando estén disponibles. Compromisos, conciliación, presupuesto diario y privacidad corresponden a la fase 2. Planificación, análisis y herramientas avanzadas corresponden a las fases 3 y 4.
+
+## Gestión de cuentas y portfolios
+
+En ambos módulos, el menú de tres puntos reúne edición, archivado y eliminación. Un portfolio permite editar nombre y descripción. Las cuentas también pueden ajustar su saldo mediante un movimiento «Ajuste», por la diferencia respecto del saldo que muestra Fluo.
+
+Una cuenta archivada conserva su saldo en el patrimonio y sale del saldo disponible y de los selectores de nuevos movimientos. Un portfolio archivado conserva sus operaciones y posiciones. Podés reactivar ambos desde la lista de archivados.
+
+La eliminación se confirma y solo se permite sin saldo ni historial. Las referencias de inversiones quedan protegidas en la base. El ajuste usa una clave de idempotencia y comprueba que el saldo no haya cambiado antes de guardar. La prueba SQL en `supabase/tests/account_and_portfolio_management.sql` comprueba ambos flujos con usuarios ficticios.
 
 ## Próximas etapas funcionales
 

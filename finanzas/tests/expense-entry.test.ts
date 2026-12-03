@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseExpenseAmount, parseExpensePhrase } from "../lib/expense-entry";
+import { parseExpenseAmount, parseExpensePhrase, parseSignedAmount } from "../lib/expense-entry";
+
+test("un saldo real puede ser cero, positivo o negativo", () => {
+  assert.equal(parseSignedAmount("0"), 0);
+  assert.equal(parseSignedAmount("2.500,10"), 2500.10);
+  assert.equal(parseSignedAmount("-2.500,10"), -2500.10);
+  assert.equal(parseSignedAmount(""), null);
+  assert.equal(parseSignedAmount("--2"), null);
+});
 
 test("acepta miles y decimales argentinos o punto decimal del teclado", () => {
   for (const input of ["12.345,67", "12345,67", "12345.67"]) {
