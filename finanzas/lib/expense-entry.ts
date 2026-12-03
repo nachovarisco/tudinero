@@ -26,6 +26,23 @@ export function parseExpenseAmount(value: string): number | null {
   return Number.isSafeInteger(cents) ? cents / 100 : null;
 }
 
+const phraseMoney = String.raw`(?:(US\s*\$|USD|ARS|\$)\s*)?(\d+(?:[.,]\d+)*)`;
+const conceptThenAmount = new RegExp(String.raw`^(.+?)\s+${phraseMoney}$`, "iu");
+const amountThenConcept = new RegExp(String.raw`^(?:gast[eé]|pagu[eé])\s+${phraseMoney}\s+(?:en|por)\s+(.+)$`, "iu");
+
+export function parseExpensePhrase(value: string): { amount: string; description: string; currency?: Currency } | undefined {
+  const text = value.trim().replace(/[.!?]+$/, "");
+  const statedExpense = amountThenConcept.exec(text);
+  const shortExpense = statedExpense ? null : conceptThenAmount.exec(text);
+  const description = (statedExpense?.[3] ?? shortExpense?.[1])?.trim();
+  const amount = statedExpense?.[2] ?? shortExpense?.[3];
+  const currencyText = statedExpense?.[1] ?? shortExpense?.[2];
+  if (!description || /\d|[+−–—\-/$€£]\s*$/u.test(description) || !amount || !parseExpenseAmount(amount)) return;
+
+  const currency = currencyText ? currencyText.toUpperCase().startsWith("US") ? "USD" : "ARS" : undefined;
+  return { amount, description, currency };
+}
+
 export function expenseMoney(value: number, currency: Currency = "ARS") {
   return new Intl.NumberFormat("es-AR", {
     style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2,

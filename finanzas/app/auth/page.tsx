@@ -6,6 +6,7 @@ import { Eye, EyeOff, LogIn, UserPlus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useFinance } from "@/lib/finance-provider";
 import { financialSetupHref, hasActiveAccount } from "@/lib/financial-setup";
+import { newUserModules } from "@/lib/modules";
 import { emptyOnboardingAnswers, getOnboardingStorageKey, loadOnboarding, saveOnboarding, type OnboardingAnswers } from "@/lib/onboarding";
 
 export default function AuthPage() {
@@ -14,14 +15,19 @@ export default function AuthPage() {
   const [mode, setAuthMode] = useState<"login" | "register" | "reset">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [restoreError, setRestoreError] = useState("");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
+
+  function openDemo() {
+    const answers = loadOnboarding();
+    if (!answers.completedAt) saveOnboarding({ ...answers, completedAt: new Date().toISOString() });
+    setMode("demo");
+    router.push("/");
+  }
 
   useEffect(() => {
     const selectRegister = () => {
@@ -107,7 +113,7 @@ export default function AuthPage() {
       }
       if (!active) return;
       const hasAccount = await hasActiveAccount(client, user.id);
-      const target = !hasAccount ? financialSetupHref : localComplete || data?.onboarding_completed ? "/" : "/onboarding";
+      const target = hasAccount ? "/" : financialSetupHref;
       if (active && window.location.pathname === "/auth") router.replace(target);
     }
     prepare().catch(() => {
@@ -118,10 +124,6 @@ export default function AuthPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (mode === "register" && password !== confirmPassword) {
-      setError("Las contraseñas no coinciden. Revisalas y probá de nuevo.");
-      return;
-    }
     if (!supabase) {
       setError("Configurá NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY.");
       return;
@@ -129,6 +131,10 @@ export default function AuthPage() {
     setBusy(true);
     setError("");
     setNotice("");
+    const guest = mode === "register" ? loadOnboarding() : undefined;
+    const registration = guest ? {
+      ...guest, modules: guest.modules ?? newUserModules, completedAt: guest.completedAt ?? new Date().toISOString(),
+    } : undefined;
     const result = mode === "reset"
       ? await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth` })
       : mode === "login"
@@ -138,7 +144,7 @@ export default function AuthPage() {
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth`,
-            data: { onboarding_answers: loadOnboarding() },
+            data: { onboarding_answers: registration },
           },
         });
     setBusy(false);
@@ -146,12 +152,9 @@ export default function AuthPage() {
     const signedUserId = responseUser && typeof responseUser === "object" && "id" in responseUser && typeof responseUser.id === "string"
       ? responseUser.id
       : null;
-    if (!result.error && mode === "register" && signedUserId) {
-      const guestAnswers = loadOnboarding();
-      if (guestAnswers.completedAt) {
-        saveOnboarding(guestAnswers, signedUserId);
-        localStorage.removeItem(getOnboardingStorageKey());
-      }
+    if (!result.error && registration && signedUserId) {
+      saveOnboarding(registration, signedUserId);
+      localStorage.removeItem(getOnboardingStorageKey());
     }
     if (result.error) setError(result.error.message);
     else if (mode === "reset") {
@@ -160,7 +163,7 @@ export default function AuthPage() {
       return;
     }
     else if (mode === "register" && !(result.data && "session" in result.data && result.data.session)) {
-      setNotice("Revisá tu email y confirmá la cuenta antes de iniciar sesión.");
+      setNotice("Abrí el enlace que te enviamos para confirmar tu correo. Si no lo ves, revisá el spam.");
     }
   };
 
@@ -173,21 +176,19 @@ export default function AuthPage() {
     </section>;
   }
 
-  return <section className="mx-auto max-w-md"><div className="page-heading"><div><p className="eyebrow">Cuenta privada</p><h1 className="page-title">Acceso</h1></div></div>
+  return <section className="mx-auto max-w-md"><div className="page-heading"><h1 className="page-title">{mode === "register" ? "Creá tu usuario" : mode === "reset" ? "Recuperá tu acceso" : "Iniciá sesión"}</h1></div>
     {!configured && <p className="error-message mb-3">Supabase todavía no está configurado. Podés continuar en modo demostración.</p>}
     <form className="card" onSubmit={submit}><div className="segmented mb-4"><button type="button" className={mode === "login" ? "active" : ""} onClick={() => setAuthMode("login")}>Iniciar sesión</button><button type="button" className={mode === "register" ? "active" : ""} onClick={() => setAuthMode("register")}>Registrarme</button></div>
-      {mode === "register" && <p className="mb-3 text-sm text-[var(--muted)]">Creá tu cuenta con email y contraseña. Si te pedimos confirmar el correo, abrí el enlace que te enviamos para entrar.</p>}
       <div className="form-grid">
-        <label className="field sm-span"><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required/></label>
+        <label className="field sm-span"><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" required/></label>
         {mode !== "reset" && <label className="field sm-span"><span>Contraseña</span><span className="password-input-wrap"><input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} autoComplete={mode === "register" ? "new-password" : "current-password"} required/><button type="button" className="password-visibility" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></span></label>}
-        {mode === "register" && <label className="field sm-span"><span>Repetí la contraseña</span><span className="password-input-wrap"><input type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={6} autoComplete="new-password" required/><button type="button" className="password-visibility" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? "Ocultar repetición de contraseña" : "Mostrar repetición de contraseña"}>{showConfirmPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></span></label>}
       </div>
       {mode === "login" && <button type="button" className="text-link mb-3" onClick={() => setAuthMode("reset")}>Olvidé mi contraseña</button>}
       {mode === "reset" && <p className="success-message mb-3">Ingresá tu email y te enviaremos un enlace seguro de recuperación.</p>}
       {notice && <p className="success-message mb-3">{notice}</p>}
       {mode === "reset" && <button type="button" className="text-link mb-3" onClick={() => { setAuthMode("login"); setNotice(""); }}>Volver a iniciar sesión</button>}
       {error && <p className="error-message">{error}</p>}<button className="register-button h-12 w-full justify-center" disabled={busy} type="submit">{busy ? "Procesando..." : mode === "reset" ? "Enviar enlace" : mode === "login" ? <><LogIn size={18}/>Iniciar sesión</> : <><UserPlus size={18}/>Crear cuenta</>}</button>
-    </form><button className="secondary-button mt-3 w-full" onClick={() => { setMode("demo"); router.push("/"); }}>Continuar en modo demostración</button>
+    </form><button className="secondary-button mt-3 w-full" onClick={openDemo}>Probar con datos de ejemplo</button>
   </section>;
 }
 

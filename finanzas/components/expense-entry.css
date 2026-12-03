@@ -1,6 +1,6 @@
 .expense-entry { width: 100%; color: var(--foreground); }
 .expense-entry fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.expense-entry-fields { display: grid; gap: clamp(17px, 3vw, 23px); }
+.expense-entry-fields { display: grid; gap: clamp(12px, 2vw, 17px); }
 .expense-entry-amount, .expense-field { display: grid; min-width: 0; gap: 6px; }
 .expense-entry-amount > label, .expense-field > label, .expense-field > span, .expense-categories legend { color: var(--muted); font-size: 14px; font-weight: 650; }
 
@@ -26,7 +26,9 @@
 .expense-entry-details { border-block: 1px solid var(--border); }
 .expense-entry-details summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; color: var(--accent); font-size: 14px; font-weight: 650; list-style: none; }
 .expense-entry-details summary::-webkit-details-marker { display: none; }
-.expense-entry-details summary svg { transition: transform .2s ease; }
+.expense-entry-details summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expense-entry-details summary > span > span { color: var(--muted); font-weight: 520; }
+.expense-entry-details summary svg { flex: none; transition: transform .2s ease; }
 .expense-entry-details[open] summary svg { transform: rotate(180deg); }
 .expense-detail-fields { display: grid; gap: 10px; padding: 5px 0 10px; }
 .expense-entry-details[open] .expense-detail-fields { animation: app-enter .21s var(--ease-out); }
@@ -36,6 +38,10 @@
 .expense-action:hover { background: #cce68f; }
 .expense-action:active:not(:disabled) { transform: scale(.985); }
 .expense-action:disabled, fieldset:disabled .expense-action { opacity: .55; }
+.expense-phrase summary { min-height: 44px; padding-block: 9px; color: var(--accent); font-size: 14px; font-weight: 650; }
+.expense-phrase > label { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.expense-phrase-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px; }
+.expense-phrase .expense-entry-error { margin-top: 7px; }
 @media (max-width: 380px) {
   .expense-field-grid { grid-template-columns: 1fr; }
 }

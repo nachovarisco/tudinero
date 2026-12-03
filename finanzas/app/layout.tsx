@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/manrope";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { FinanceProvider } from "@/lib/finance-provider";
+import { ModuleProvider } from "@/lib/module-provider";
 
 export const metadata: Metadata = {
   title: "Fluo",
@@ -13,7 +16,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f5ed" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f8f2" },
     { media: "(prefers-color-scheme: dark)", color: "#111a15" },
   ],
   width: "device-width",
@@ -28,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="es-AR" suppressHydrationWarning>
       <body>
         <FinanceProvider>
-          <AppShell>{children}</AppShell>
+          <ModuleProvider><AppShell>{children}</AppShell></ModuleProvider>
         </FinanceProvider>
       </body>
     </html>

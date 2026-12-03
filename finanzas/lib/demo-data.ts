@@ -45,4 +45,4 @@ export const demoAccounts = [
   { name: "Mercado Pago", currency: "ARS", balance: 319800, color: "sky" },
   { name: "Banco", currency: "ARS", balance: 1534500, color: "amber" },
   { name: "Binance", currency: "USD", balance: 4250, color: "yellow" },
-];
+] satisfies { name: string; currency: Currency; balance: number; color: string }[];

@@ -7,7 +7,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, ChevronDown, Plus, ReceiptText } from "lucide-react";
 import {
   financialObstacles, financialPriorities, financialRoutines, loadOnboarding,
-  readFinancialPreferences, type FinancialPreferences,
+  readFinancialGoal, readFinancialPreferences, type FinancialPreferences,
 } from "@/lib/onboarding";
 import { demoAccounts, getDemoMovements } from "@/lib/demo-data";
 import { expenseDate, expenseMoney } from "@/lib/expense-entry";
@@ -17,6 +17,8 @@ import { weeklySpending } from "@/lib/weekly-spending";
 import { movementBalanceEffects } from "@/lib/finance-calculations";
 import { supabase } from "@/lib/supabase";
 import { useFinance } from "@/lib/finance-provider";
+import { useModules } from "@/lib/module-provider";
+import { investmentPositions, loadInvestmentBasis } from "@/lib/investments";
 import type { Currency, Movement } from "@/lib/database";
 import "./dashboard.css";
 
@@ -123,12 +125,14 @@ function TotalsList({ rows, currency, empty }: { rows: CategoryTotal[]; currency
 
 export default function DashboardContent() {
   const { mode, user } = useFinance();
+  const { modules, ready: modulesReady } = useModules();
   const router = useRouter();
   const owner = user?.id;
   const localAnswers = useMemo(() => loadOnboarding(owner), [owner]);
-  const [profile, setProfile] = useState<{ owner: string; completed?: boolean; preferences?: FinancialPreferences }>();
+  const [profile, setProfile] = useState<{ owner: string; goal?: FinancialPreferences["priority"]; preferences?: FinancialPreferences }>();
   const [activity, setActivity] = useState<{ owner: string; movements: Movement[]; error: boolean }>();
   const [accountData, setAccountData] = useState<{ owner: string; accounts: Balance[]; error: boolean }>();
+  const [investmentCost, setInvestmentCost] = useState<{ owner: string; totals: Record<Currency, number> | null }>();
   const [period, setPeriod] = useState<Period>("month");
   const [selectedCurrency, setSelectedCurrency] = useState<Currency>("ARS");
 
@@ -140,11 +144,15 @@ export default function DashboardContent() {
     }
 
     const controller = new AbortController();
-    if (!localAnswers.completedAt || !readFinancialPreferences(localAnswers.preferences)) {
-      client.from("profiles").select("onboarding_completed,onboarding_answers").eq("id", owner)
-        .abortSignal(controller.signal).maybeSingle().then(({ data, error }) => {
+    if (!readFinancialGoal(localAnswers.goal) || !readFinancialPreferences(localAnswers.preferences)) {
+      client.from("profiles").select("onboarding_answers").eq("id", owner)
+        .abortSignal(controller.signal).maybeSingle().then(({ data }) => {
           if (controller.signal.aborted) return;
-          setProfile({ owner, completed: error ? undefined : Boolean(data?.onboarding_completed), preferences: readFinancialPreferences(data?.onboarding_answers?.preferences) });
+          setProfile({
+            owner,
+            goal: readFinancialGoal(data?.onboarding_answers?.goal),
+            preferences: readFinancialPreferences(data?.onboarding_answers?.preferences),
+          });
         });
     }
     loadMovementHistory(client, owner, controller.signal).then((movements) => {
@@ -159,7 +167,26 @@ export default function DashboardContent() {
     return () => controller.abort();
   }, [mode, owner, router, localAnswers]);
 
-  const preferences = readFinancialPreferences(localAnswers.preferences) ?? (profile?.owner === owner ? profile?.preferences : undefined);
+  useEffect(() => {
+    const client = supabase;
+    if (!modulesReady || !modules.includeInvestments || mode !== "real" || !client || !owner) return;
+    const controller = new AbortController();
+    loadInvestmentBasis(client, owner, controller.signal).then(rows => {
+      if (controller.signal.aborted) return;
+      const basis = rows && investmentPositions(rows);
+      if (!basis || basis.inconsistent) { setInvestmentCost({ owner, totals: null }); return; }
+      const totals = basis.positions.reduce((sums, position) => {
+        sums[position.currency] += position.invested;
+        return sums;
+      }, { ARS: 0, USD: 0 });
+      setInvestmentCost({ owner, totals });
+    });
+    return () => controller.abort();
+  }, [modulesReady, modules.includeInvestments, mode, owner]);
+
+  const ownProfile = profile?.owner === owner ? profile : undefined;
+  const preferences = readFinancialPreferences(localAnswers.preferences) ?? ownProfile?.preferences;
+  const goal = readFinancialGoal(localAnswers.goal) ?? ownProfile?.goal;
   const demo = mode === "demo";
   const currency = demo ? "ARS" : selectedCurrency;
   const movements = activity?.owner === owner ? activity?.movements : undefined;
@@ -169,20 +196,21 @@ export default function DashboardContent() {
   const week = useMemo(() => !demo && movements && !activity?.error ? weeklySpending(movements, currency, today) : null,
     [demo, movements, activity?.error, currency, today]);
   const needsAccount = !demo && Boolean(owner) && balances?.length === 0 && !accountData?.error;
-  const needsQuestions = !demo && Boolean(owner) && !localAnswers.completedAt && profile?.owner === owner && profile?.completed === false;
 
   useEffect(() => {
     if (needsAccount) router.replace(financialSetupHref);
-    else if (needsQuestions && balances) router.replace("/onboarding");
-  }, [needsAccount, needsQuestions, balances, router]);
+  }, [needsAccount, router]);
 
   if (!demo && !user) return <section className="card mx-auto max-w-md"><h1 className="page-title">Datos reales</h1><p className="mb-4 mt-2 text-sm text-[var(--muted)]">Ingresá para ver tu resumen privado.</p><Link className="register-button w-fit" href="/auth">Ingresar</Link></section>;
-  if (!demo && (!balances || needsAccount || needsQuestions)) return <p role="status" className="text-sm text-[var(--muted)]">Preparando tu espacio…</p>;
+  if (!demo && (!balances || needsAccount)) return <p role="status" className="text-sm text-[var(--muted)]">Preparando tu espacio…</p>;
 
   const totals = demo ? demoTotals : stats;
+  const ownInvestmentCost = investmentCost?.owner === owner ? investmentCost?.totals : undefined;
+  const registeredWorth = accountData?.error || (modules.includeInvestments && !ownInvestmentCost)
+    ? undefined : totals.balance + (modules.includeInvestments ? ownInvestmentCost?.[currency] ?? 0 : 0);
   const categories = demo ? demoCategories : stats.categories;
   const trend = demo ? demoTrend : stats.trend;
-  const priority = preferences?.priority ?? "accounts";
+  const priority = goal ?? preferences?.priority ?? "accounts";
   const nextStep = preferences ? financialObstacles[preferences.obstacle] : undefined;
   const amount = priority === "spending" ? totals.expense : priority === "saving" ? totals.savings : totals.balance;
   const readiness = priority === "accounts" ? accountData : activity;
@@ -213,7 +241,10 @@ export default function DashboardContent() {
 
   return <div className="overview">
     <header className="overview-heading">
-      <h1 className="page-title">Tu resumen</h1>
+      <div>
+        <h1 className="page-title">Tu resumen</h1>
+        {goal && <p className="overview-goal">Tu objetivo: <strong>{financialPriorities[goal].goal}</strong></p>}
+      </div>
       {demo && <p className="overview-demo">Datos de demostración</p>}
       {!demo && <div className="overview-controls">
         <label><span className="sr-only">Período</span><select className="filter-select" value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
@@ -250,6 +281,12 @@ export default function DashboardContent() {
         { name: "Diferencia", value: totals.savings },
       ].map(({ name, value }) => <div key={name}><dt>{name}</dt><dd>{demo || (movements && !activity?.error) ? expenseMoney(value, currency) : "—"}</dd></div>)}
     </dl>
+
+    {!demo && modulesReady && <div className="overview-worth">
+      <div><h2>Patrimonio registrado · {currency}</h2>
+        <p>{modules.includeInvestments ? ownInvestmentCost === null ? "Revisá la base de costo de las inversiones." : "Cuentas activas e inversiones al costo." : "Saldos de cuentas activas."}</p></div>
+      <strong>{registeredWorth === undefined ? "—" : expenseMoney(registeredWorth, currency)}</strong>
+    </div>}
 
     {week && <section className="overview-week" aria-labelledby="overview-week-title">
       <header><h2 id="overview-week-title">Cierre semanal</h2><span>Gastos registrados · {currency}</span></header>
@@ -295,6 +332,6 @@ export default function DashboardContent() {
         </details>}
       </div>
     </div>
-    <Link className="overview-customize text-link" href="/onboarding">Personalizar mi resumen <ArrowUpRight size={15} aria-hidden="true"/></Link>
+    <Link className="overview-customize text-link" href="/onboarding?personalizar=1">Personalizar mi resumen <ArrowUpRight size={15} aria-hidden="true"/></Link>
   </div>;
 }

@@ -1,200 +1,194 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Check } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { BrandWordmark } from "@/components/brand-wordmark";
 import { useFinance } from "@/lib/finance-provider";
-import { financialSetupHref, hasActiveAccount } from "@/lib/financial-setup";
+import { useModules } from "@/lib/module-provider";
+import { newUserModules, type ModuleId } from "@/lib/modules";
 import {
   financialObstacles, financialPriorities, financialRoutines, loadOnboarding, loadOnboardingDraft,
-  readFinancialPreferences, saveOnboarding, saveOnboardingDraft, type FinancialPreferences, type OnboardingAnswers,
+  readFinancialGoal, readFinancialPreferences, saveOnboarding, saveOnboardingDraft,
+  type FinancialPreferences, type OnboardingAnswers,
 } from "@/lib/onboarding";
 import { supabase } from "@/lib/supabase";
 import "./onboarding-responsive.css";
 
-const questions = [
-  { field: "priority", title: "¿Qué te gustaría tener más claro?", help: "Eso va a quedar en primer plano en tu resumen.", options: financialPriorities },
-  { field: "obstacle", title: "¿Qué te complica llevar el control?", help: "Vamos a elegir un primer paso que te sirva.", options: financialObstacles },
-  { field: "routine", title: "¿Cuándo te sería más fácil hacerlo?", help: "Elegí un momento que encaje en tu día.", options: financialRoutines },
-] as const;
-
-const lastStep = questions.length + 1;
-type Destination = "/" | "/auth?register=1";
+const goalOptions = Object.keys(financialPriorities) as FinancialPreferences["priority"][];
+const thingsToOrganize: { key: ModuleId | "essentials" | "financialGoals"; label: string }[] = [
+  { key: "essentials", label: "Mis gastos e ingresos" }, { key: "commitments", label: "Mis pagos mensuales" },
+  { key: "goals", label: "Mis ahorros" }, { key: "investments", label: "Mis inversiones" },
+  { key: "debts", label: "Mis tarjetas y deudas" }, { key: "financialGoals", label: "Mis objetivos financieros" },
+];
 
 export default function OnboardingPage() {
-  const { user } = useFinance();
-  return <OnboardingFlow key={user?.id ?? "demo"}/>;
+  return <Suspense><OnboardingEntry/></Suspense>;
 }
 
-function OnboardingFlow() {
+function OnboardingEntry() {
+  const { user } = useFinance();
+  const personalizing = useSearchParams().get("personalizar") === "1";
+  return <GoalScreen key={`${user?.id ?? "demo"}:${personalizing}`} personalizing={personalizing}/>;
+}
+
+function GoalScreen({ personalizing }: { personalizing: boolean }) {
   const router = useRouter();
   const { user, setMode } = useFinance();
-  const [draft] = useState(() => loadOnboardingDraft(user?.id));
-  const [choices, setChoices] = useState<Partial<FinancialPreferences>>(() => ({
-    ...readFinancialPreferences(loadOnboarding(user?.id).preferences), ...draft?.choices,
-  }));
-  const [step, setStep] = useState(() => {
-    const unanswered = questions.findIndex(({ field }) => !choices[field]);
-    return Math.min(draft?.step ?? 0, unanswered === -1 ? lastStep : unanswered + 1);
-  });
-  const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const { save: saveModules } = useModules();
+  const userId = user?.id;
+  const [local] = useState(() => loadOnboarding(userId));
+  const [topics, setTopics] = useState(() => new Set(thingsToOrganize.filter(({ key }) =>
+    key === "essentials" || (key === "financialGoals" ? local.modules?.goals : local.modules?.[key])).map(({ key }) => key)));
+  const [investmentChoice, setInvestmentChoice] = useState<"yes" | "no" | "later" | undefined>(() => local.modules?.investments ? "yes" : undefined);
+  const [draft, setDraft] = useState<Partial<FinancialPreferences>>(() => personalizing ? loadOnboardingDraft(userId)?.choices ?? {} : {});
+  const [profile, setProfile] = useState<{ answers?: Partial<OnboardingAnswers>; failed?: boolean }>();
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const heading = useRef<HTMLHeadingElement>(null);
-  const finishing = useRef(false);
-
-  const question = questions[step - 1];
-  const preferences = readFinancialPreferences(choices);
-  const isResult = step === lastStep && preferences;
-  const selectedPriority = choices.priority ? financialPriorities[choices.priority] : undefined;
-  const selectedObstacle = choices.obstacle ? financialObstacles[choices.obstacle] : undefined;
-  const selectedRoutine = choices.routine ? financialRoutines[choices.routine] : undefined;
+  const inFlight = useRef(false);
 
   useEffect(() => {
-    if (step === 0) return;
-    window.scrollTo(0, 0);
-    heading.current?.focus({ preventScroll: true });
-  }, [step]);
+    if (!personalizing || !userId || !supabase) return;
+    const controller = new AbortController();
+    supabase.from("profiles").select("onboarding_answers").eq("id", userId).abortSignal(controller.signal)
+      .maybeSingle().then(({ data, error }) => {
+        if (!controller.signal.aborted) setProfile({
+          answers: data?.onboarding_answers as Partial<OnboardingAnswers> | undefined,
+          failed: Boolean(error),
+        });
+      });
+    return () => controller.abort();
+  }, [personalizing, userId, attempt]);
 
-  function changeStep(value: number) {
-    setError("");
-    setDirection(value < step ? "back" : "forward");
-    setStep(value);
-    saveOnboardingDraft({ step: value, choices }, user?.id);
+  const savedPreferences = readFinancialPreferences(profile?.answers?.preferences ?? local.preferences);
+  const goal = draft.priority ?? readFinancialGoal(profile?.answers?.goal) ?? readFinancialGoal(local.goal) ?? savedPreferences?.priority;
+  const obstacle = draft.obstacle ?? savedPreferences?.obstacle;
+  const routine = draft.routine ?? savedPreferences?.routine;
+  const loading = personalizing && Boolean(userId && supabase && !profile);
+
+  function choose<K extends keyof FinancialPreferences>(field: K, value: FinancialPreferences[K]) {
+    const choices = { ...draft, [field]: value };
+    setDraft(choices);
+    if (personalizing) saveOnboardingDraft({ step: 1, choices }, userId);
   }
 
-  function choose(field: keyof FinancialPreferences, value: string) {
-    const next = { ...choices, [field]: value };
-    setChoices(next);
-    saveOnboardingDraft({ step, choices: next }, user?.id);
-  }
-
-  async function finish(destination: Destination, applyPreferences = false) {
-    if (finishing.current) return;
-    finishing.current = true;
+  async function proceed(destination: "/" | "/auth?register=1") {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
     setError("");
-
-    const localAnswers = loadOnboarding(user?.id);
-    const completedAt = localAnswers.completedAt ?? new Date().toISOString();
-    let answers: OnboardingAnswers = { ...localAnswers, completedAt };
-    const newPreferences = applyPreferences ? preferences : undefined;
-
     try {
-      let next: Destination | typeof financialSetupHref = destination;
-      if (newPreferences) answers = { ...answers, preferences: newPreferences };
-      if (user && supabase) {
-        if (!(await hasActiveAccount(supabase, user.id))) next = financialSetupHref;
-        if (newPreferences) {
-          const { data: profile, error: profileError } = await supabase.from("profiles")
-            .select("onboarding_answers").eq("id", user.id).maybeSingle();
-          if (profileError) throw profileError;
-          const previous = profile?.onboarding_answers as Partial<OnboardingAnswers> | undefined;
-          answers = { ...localAnswers, ...previous, completedAt: previous?.completedAt ?? completedAt, preferences: newPreferences };
-        }
-
-        const { error: updateError } = await supabase.from("profiles").update({
-          onboarding_completed: true,
-          ...(newPreferences ? { onboarding_answers: answers } : {}),
-          updated_at: new Date().toISOString(),
-        }).eq("id", user.id).select("id").single();
-        if (updateError) throw updateError;
+      const answers = {
+        ...local, ...profile?.answers, goal,
+        completedAt: profile?.answers?.completedAt ?? local.completedAt ?? new Date().toISOString(),
+      };
+      if (!personalizing && !userId) {
+        const investments = topics.has("investments") && investmentChoice === "yes";
+        answers.modules = {
+          ...newUserModules, ...local.modules,
+          commitments: topics.has("commitments"), goals: topics.has("goals") || topics.has("financialGoals"),
+          debts: topics.has("debts"),
+          investments, includeInvestments: investments,
+        };
       }
-      saveOnboarding(answers, user?.id);
-      if (newPreferences || step === 0) saveOnboardingDraft(undefined, user?.id);
-      setMode(user ? "real" : "demo");
-      router.push(next);
+      if (personalizing) {
+        if (obstacle || routine) {
+          answers.preferences = { priority: goal ?? "accounts", obstacle: obstacle ?? "forgetting", routine: routine ?? "immediate" };
+        }
+        if (userId && supabase) {
+          const { error: saveError } = await supabase.from("profiles").update({
+            onboarding_answers: answers, onboarding_completed: true, updated_at: new Date().toISOString(),
+          }).eq("id", userId).select("id").single();
+          if (saveError) throw saveError;
+        }
+      }
+      if (goal || personalizing || answers.modules || destination === "/") saveOnboarding(answers, userId);
+      if (!personalizing && !userId && answers.modules) await saveModules(answers.modules);
+      if (personalizing) saveOnboardingDraft(undefined, userId);
+      if (!userId && destination === "/") setMode("demo");
+      router.push(destination);
     } catch {
-      finishing.current = false;
+      inFlight.current = false;
       setSaving(false);
-      setError("No pudimos guardar tu configuración. Volvé a intentar.");
+      setError("No pudimos guardar tu objetivo. Volvé a intentar.");
     }
   }
 
-  return (
-    <main className="welcome">
-      <div className="welcome-container">
-        <header className="welcome-header">
-          <BrandWordmark/>
-          {user
-            ? <button className="welcome-link" type="button" disabled={saving} onClick={() => finish("/")}>Mi resumen <ArrowUpRight size={16} aria-hidden="true"/></button>
-            : <Link className="welcome-link" href="/auth?register=0">Iniciar sesión <ArrowUpRight size={16} aria-hidden="true"/></Link>}
-        </header>
+  return <main className="welcome">
+    <div className="welcome-container">
+      <header className="welcome-header">
+        <BrandWordmark/>
+        {personalizing || userId
+          ? <Link className="welcome-link" href="/">Mi resumen</Link>
+          : <Link className="welcome-link" href="/auth?register=0">Iniciar sesión</Link>}
+      </header>
 
-        {step > 0 && <div className="welcome-flow-nav">
-          <button className="welcome-link" type="button" disabled={saving} onClick={() => changeStep(step - 1)}><ArrowLeft size={17} aria-hidden="true"/> Volver</button>
-          <div className="welcome-progress">
-            <span>{isResult ? "Tu plan" : `Paso ${step} de ${questions.length}`}</span>
-            <div role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0}
-              aria-valuemax={questions.length} aria-valuenow={questions.length - questions.filter(({ field }) => !choices[field]).length}>
-              {questions.map(({ field }, index) => <span key={field} data-active={step === index + 1} data-done={Boolean(choices[field])}/>)}
+      <section className="welcome-content">
+        <h1>¿Qué querés lograr con Fluo?</h1>
+        <p>Elegí un objetivo. Anotar tus gastos te ayuda a ver cómo vas.</p>
+
+        {loading ? <p role="status">Cargando tu objetivo…</p> : profile?.failed ? <>
+          <p role="alert">No pudimos cargar tu objetivo.</p>
+          <button type="button" className="welcome-link" onClick={() => { setProfile(undefined); setAttempt(value => value + 1); }}>Reintentar</button>
+        </> : <>
+          {(personalizing || !userId) && <>
+            <div className="welcome-goals" role="group" aria-label="Tu objetivo">
+              {goalOptions.map((option) => <button key={option} type="button" aria-pressed={goal === option} disabled={saving}
+                onClick={() => choose("priority", option)}>
+                {financialPriorities[option].goal}<Check size={17} aria-hidden="true"/>
+              </button>)}
             </div>
+            <p className="welcome-habit" aria-live="polite">{goal ? financialPriorities[goal].habit : "Podés elegirlo más adelante."}</p>
+          </>}
+
+          {personalizing && <details className="welcome-routine">
+            <summary>Ajustar mi rutina <ChevronDown size={16} aria-hidden="true"/></summary>
+            <fieldset disabled={saving}>
+              <legend>¿Qué te cuesta más?</legend>
+              <div className="welcome-options">{(Object.keys(financialObstacles) as FinancialPreferences["obstacle"][]).map(option =>
+                <button key={option} type="button" aria-pressed={obstacle === option} onClick={() => choose("obstacle", option)}>{financialObstacles[option].label}</button>)}</div>
+            </fieldset>
+            <fieldset disabled={saving}>
+              <legend>¿Cuándo preferís anotar?</legend>
+              <div className="welcome-options">{(Object.keys(financialRoutines) as FinancialPreferences["routine"][]).map(option =>
+                <button key={option} type="button" aria-pressed={routine === option} onClick={() => choose("routine", option)}>{financialRoutines[option].label}</button>)}</div>
+            </fieldset>
+          </details>}
+
+          {!personalizing && !userId && <details className="welcome-routine">
+            <summary>¿Qué te gustaría organizar con Fluo? <ChevronDown size={16} aria-hidden="true"/></summary>
+            <div className="welcome-options mb-3" role="group" aria-label="Qué te gustaría organizar">
+              {thingsToOrganize.map(({ key, label }) => <button key={key} type="button" aria-pressed={topics.has(key)} disabled={saving}
+                onClick={() => setTopics(current => {
+                  const next = new Set(current);
+                  if (next.has(key)) next.delete(key);
+                  else next.add(key);
+                  return next;
+                })}>{label}</button>)}
+            </div>
+            {topics.has("investments") && <fieldset disabled={saving}>
+              <legend>¿Querés llevar un registro de tus inversiones en Fluo?</legend>
+              <div className="welcome-options">
+                {([{ id: "yes", label: "Sí" }, { id: "no", label: "Prefiero por separado" }, { id: "later", label: "Más adelante" }] as const)
+                  .map(({ id, label }) => <button key={id} type="button" aria-pressed={investmentChoice === id} onClick={() => setInvestmentChoice(id)}>{label}</button>)}
+              </div>
+            </fieldset>}
+          </details>}
+
+          <div className="welcome-actions">
+            {personalizing
+              ? <button type="button" className="welcome-primary" disabled={saving} onClick={() => proceed("/")}>Guardar objetivo <ArrowRight size={19} aria-hidden="true"/></button>
+              : userId ? <Link href="/" className="welcome-primary">Ir a mi resumen <ArrowRight size={19} aria-hidden="true"/></Link>
+                : <>
+                  <button type="button" className="welcome-primary" disabled={saving} onClick={() => proceed("/auth?register=1")}>Crear mi usuario <ArrowRight size={19} aria-hidden="true"/></button>
+                  <button type="button" className="welcome-link" disabled={saving} onClick={() => proceed("/")}>Probar con datos de ejemplo</button>
+                </>}
           </div>
-        </div>}
-
-        <div className="welcome-layout" data-step={step} data-direction={direction}>
-          <section key={`copy-${step}`} className="welcome-content">
-            {step === 0 && <>
-              <h1>Tu dinero. <em>Tu ritmo.</em></h1>
-              <p>Respondé tres preguntas para armar un resumen que empiece por lo que vos querés entender.</p>
-              <div className="welcome-actions">
-                <button className="welcome-primary" type="button" onClick={() => changeStep(1)}>Personalizar mi resumen <ArrowRight size={20} aria-hidden="true"/></button>
-                <button className="welcome-link" type="button" disabled={saving} onClick={() => finish("/")}>Explorar la app</button>
-              </div>
-            </>}
-
-            {question && <>
-              <h1 id="onboarding-question" ref={heading} tabIndex={-1}>{question.title}</h1>
-              <p>{question.help}</p>
-              <fieldset className="welcome-choices" aria-labelledby="onboarding-question">
-                {Object.entries(question.options).map(([value, option]) => (
-                  <label key={value} className="welcome-choice">
-                    <input type="radio" name={question.field} value={value} checked={choices[question.field] === value}
-                      onChange={() => choose(question.field, value)}/>
-                    <span>{option.label}</span><span className="welcome-choice-mark"><Check size={17} aria-hidden="true"/></span>
-                  </label>
-                ))}
-              </fieldset>
-              <div className="welcome-actions">
-                <button className="welcome-primary" type="button" disabled={!choices[question.field]} onClick={() => changeStep(step + 1)}>{step === questions.length ? "Ver mi plan" : "Continuar"} <ArrowRight size={20} aria-hidden="true"/></button>
-              </div>
-            </>}
-
-            {isResult && <>
-              <h1 ref={heading} tabIndex={-1}>Tu plata, <em>en foco.</em></h1>
-              <dl className="welcome-plan">
-                <div><dt>Al abrir la app</dt><dd>{financialPriorities[preferences.priority].summary}</dd></div>
-                <div><dt>Primer paso</dt><dd>{financialObstacles[preferences.obstacle].action}</dd></div>
-                <div><dt>Tu ritmo</dt><dd>{financialRoutines[preferences.routine].description}</dd></div>
-              </dl>
-              <div className="welcome-actions">
-                <button className="welcome-primary" type="button" disabled={saving} onClick={() => finish(user ? "/" : "/auth?register=1", true)}>{saving ? "Guardando…" : user ? "Abrir mi resumen" : "Crear mi cuenta"} <ArrowRight size={20} aria-hidden="true"/></button>
-                {!user && <button className="welcome-link" type="button" disabled={saving} onClick={() => finish("/", true)}>Ver mi resumen sin cuenta</button>}
-              </div>
-            </>}
-            {error && <p className="welcome-error" role="alert">{error}</p>}
-          </section>
-
-          {step === 0 ? <div className="welcome-scene welcome-art" aria-hidden="true"><i/><i/><i/></div>
-            : <aside key={step} className="welcome-scene welcome-preview" aria-label="Vista previa de tu configuración">
-              {(step === 1 || isResult) && <>
-                <span>Así empieza tu resumen</span>
-                <strong>{selectedPriority?.metric ?? "Tu cifra principal"}</strong>
-                <div className="welcome-preview-flow" aria-hidden="true"><i/><i/><i/></div>
-              </>}
-              {step === 2 && <>
-                <span>Primer acceso recomendado</span>
-                <div className="welcome-preview-action"><strong>{selectedObstacle?.action ?? "Tu primer paso"}</strong><ArrowUpRight size={24} aria-hidden="true"/></div>
-              </>}
-              {step === 3 && <>
-                <CalendarDays size={25} aria-hidden="true"/>
-                <div><span>Tu rutina de registro</span><strong>{selectedRoutine?.label ?? "Tu momento del día"}</strong></div>
-              </>}
-            </aside>}
-        </div>
-      </div>
-    </main>
-  );
+          {error && <p className="welcome-error" role="alert">{error}</p>}
+        </>}
+      </section>
+    </div>
+  </main>;
 }

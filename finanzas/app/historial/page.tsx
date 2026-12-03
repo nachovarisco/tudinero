@@ -7,6 +7,7 @@ import { Pencil, Search, Trash2, X } from "lucide-react";
 import { getDemoMovements } from "@/lib/demo-data";
 import { supabase } from "@/lib/supabase";
 import { useFinance } from "@/lib/finance-provider";
+import { useModules } from "@/lib/module-provider";
 import { expenseDate, expenseMoney, parseExpenseAmount } from "@/lib/expense-entry";
 import { movementCsv, type MovementCsvRow } from "@/lib/movement-csv";
 import { loadMovementHistory, type HistoryMovement } from "@/lib/movement-history";
@@ -22,8 +23,11 @@ const movementLabels: Record<MovementType, string> = {
 
 export default function HistorialPage() {
   const { mode, user, loading } = useFinance();
+  const { modules, ready } = useModules();
+  const showInvestments = ready && modules.investments;
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
+  const activeType = type === "investment_buy" && !showInvestments ? "all" : type;
   const [fromDate, setFromDate] = useState("");
   const [accountFilter, setAccountFilter] = useState("all");
   const [realMovements, setRealMovements] = useState<HistoryMovement[]>([]);
@@ -47,7 +51,7 @@ export default function HistorialPage() {
     if (mode !== "real" || !client || !owner) return;
     const controller = new AbortController();
 
-    loadMovementHistory(client, owner, controller.signal).then((movements) => {
+    loadMovementHistory(client, owner, controller.signal, showInvestments).then((movements) => {
       if (controller.signal.aborted) return;
       if (!movements) setError("No pudimos cargar el historial completo. Volvé a abrir esta pantalla para reintentar.");
       setRealMovements(movements ?? []);
@@ -58,7 +62,7 @@ export default function HistorialPage() {
     client.from("categories").select("id,name").eq("user_id", owner).order("usage_count", { ascending: false }).abortSignal(controller.signal)
       .then(({ data, error }) => { if (!controller.signal.aborted && !error) setCategories(data as CategoryOption[]); });
     return () => controller.abort();
-  }, [mode, owner]);
+  }, [mode, owner, showInvestments]);
 
   const remove = async (movement: Movement) => {
     if (!confirm("¿Eliminar este movimiento? Esta acción no se puede deshacer.")) return;
@@ -150,13 +154,13 @@ export default function HistorialPage() {
   if (mode === "real" && !loading && !user) return <section className="card mx-auto max-w-md"><h1 className="page-title">Historial real</h1><p className="mt-3 text-sm text-[var(--muted)]">Iniciá sesión para consultar tus movimientos.</p><a className="register-button mt-4 w-fit" href="/auth">Ingresar</a></section>;
 
   const demoItems = getDemoMovements().filter((m) =>
-    (type === "all" || m.type === type || (type === "investment_buy" && m.type === "investment")) &&
+    (activeType === "all" || m.type === activeType || (activeType === "investment_buy" && m.type === "investment")) &&
     (!fromDate || m.date >= fromDate) &&
     `${m.description} ${m.category} ${m.account}`.toLowerCase().includes(query.toLowerCase())
   );
 
   const realItems = (loadedOwner === owner ? realMovements : []).filter((m) =>
-    (type === "all" || m.type === type || (type === "investment_buy" && m.type === "investment_sell")) &&
+    (activeType === "all" || m.type === activeType || (activeType === "investment_buy" && m.type === "investment_sell")) &&
     (accountFilter === "all" || m.account_id === accountFilter || m.destination_account_id === accountFilter) &&
     (!fromDate || m.occurred_at.slice(0, 10) >= fromDate) &&
     `${m.description ?? ""} ${m.category?.name ?? ""} ${m.account?.name ?? ""} ${m.destination?.name ?? ""}`.toLowerCase().includes(query.toLowerCase())
@@ -211,13 +215,14 @@ export default function HistorialPage() {
     <section className="card">
       <div className="filters">
         <label className="search"><Search size={17}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar movimientos"/></label>
-        <select className="filter-select" aria-label="Tipo de movimiento" value={type} onChange={(e) => setType(e.target.value)}><option value="all">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="transfer">Transferencias</option><option value="investment_buy">Inversiones</option></select>
+        <select className="filter-select" aria-label="Tipo de movimiento" value={activeType} onChange={(e) => setType(e.target.value)}><option value="all">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="transfer">Transferencias</option>{showInvestments && <option value="investment_buy">Inversiones</option>}</select>
         {mode === "real" && <select className="filter-select" aria-label="Filtrar por cuenta" value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)}><option value="all">Todas las cuentas</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select>}
         <input className="filter-select" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label="Filtrar desde fecha"/>
       </div>
       <div className="divide-y divide-[var(--border)]">
         {mode === "demo" ? demoItems.map((m) => <div className="movement-row" key={m.id}><span className={`movement-icon ${m.type}`}><Pencil size={15}/></span><div className="min-w-0 flex-1"><strong>{m.description}</strong><span>{m.category} · {m.account} · {m.date}</span></div><strong className={m.amount > 0 ? "positive" : ""}>{m.amount > 0 ? "+" : ""}{expenseMoney(m.amount, m.currency)}</strong></div>) : realItems.map((movement) => {
           const investment = movement.investment_operations[0];
+          const isInvestment = movement.type === "investment_buy" || movement.type === "investment_sell";
           const outgoing = movement.type === "expense" || movement.type === "transfer" || movement.type === "investment_buy" || movement.type === "fee";
           const positive = movement.type === "income" || movement.type === "yield" || movement.type === "investment_sell";
           const destinationAmount = movement.destination_amount ?? (movement.destination?.currency === movement.currency ? movement.amount : null);
@@ -230,7 +235,7 @@ export default function HistorialPage() {
             <div className="movement-values"><strong className={positive ? "positive" : ""}>{outgoing ? "−" : "+"}{expenseMoney(movement.amount, movement.currency)}</strong>
               {movement.type === "transfer" && movement.destination && destinationAmount !== null && <span>+{expenseMoney(destinationAmount, movement.destination.currency)}</span>}
             </div>
-            {investment ? <Link className="icon-button ml-2" aria-label="Editar operación de inversión" href={`/inversiones#operacion-${investment.id}`}><Pencil size={16}/></Link> : <>
+            {investment ? showInvestments && <Link className="icon-button ml-2" aria-label="Editar operación de inversión" href={`/inversiones#operacion-${investment.id}`}><Pencil size={16}/></Link> : !isInvestment && <>
               <button className="icon-button ml-2" aria-label="Editar movimiento" onClick={() => openEdit(movement)}><Pencil size={16}/></button>
               <button className="icon-button ml-2 danger-button" aria-label="Eliminar movimiento" onClick={() => remove(movement)}><Trash2 size={16}/></button>
             </>}

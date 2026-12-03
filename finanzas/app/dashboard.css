@@ -1,6 +1,8 @@
 .overview { min-width: 0; }
 .overview-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: clamp(17px, 3.5vw, 27px); }
 .overview-demo { color: var(--muted); font-size: 13px; }
+.overview-goal { margin-top: 5px; color: var(--muted); font-size: 14px; }
+.overview-goal strong { color: var(--foreground); font-weight: 650; }
 .overview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 .overview-hero {
@@ -36,6 +38,10 @@
 .overview-metrics > div + div { border-left: 1px solid var(--border); }
 .overview-metrics dt { color: var(--muted); font-size: 12px; }
 .overview-metrics dd { margin: 4px 0 0; font-size: clamp(15px, 2.8vw, 29px); letter-spacing: -.036em; font-weight: 640; overflow-wrap: anywhere; }
+.overview-worth { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 5px 14px; padding-block: 13px; border-bottom: 1px solid var(--border); }
+.overview-worth h2 { font-size: 15px; font-weight: 650; }
+.overview-worth p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.overview-worth strong { font-size: clamp(16px, 3vw, 24px); overflow-wrap: anywhere; }
 
 .overview-week { margin-top: 24px; padding: 14px 0 12px; border-top: 1px solid var(--border); }
 .overview-week header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }

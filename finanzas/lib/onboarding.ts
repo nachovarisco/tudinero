@@ -1,11 +1,13 @@
+import type { ModulePreferences } from "./modules";
+
 export type Situation = "starting" | "savings" | "investments" | "both" | "later";
 export type AccountType = "cash" | "bank" | "wallet" | "broker" | "custom";
 export type OnboardingAccountDraft = { name: string; account_type: AccountType; currency: "ARS" | "USD"; opening_balance: number };
 
 export const financialPriorities = {
-  spending: { label: "En qué se me va la plata", summary: "Gastos por categoría", metric: "Total gastado" },
-  saving: { label: "Cuánto me queda para ahorrar", summary: "Ingresos y gastos", metric: "Ingresos menos gastos" },
-  accounts: { label: "Cuánta plata tengo entre mis cuentas", summary: "Saldos por cuenta", metric: "Saldo disponible" },
+  spending: { goal: "Entender mis gastos", metric: "Total gastado", habit: "Anotá lo que gastás para ver en qué se te va la plata." },
+  saving: { goal: "Ahorrar más", metric: "Ingresos menos gastos", habit: "Anotá lo que gastás para saber cuánto te queda para ahorrar." },
+  accounts: { goal: "Ordenar mis cuentas", metric: "Saldo disponible", habit: "Anotá lo que gastás para tener claro cuánto te queda en cada cuenta." },
 };
 
 export const financialObstacles = {
@@ -26,6 +28,12 @@ export type FinancialPreferences = {
   routine: keyof typeof financialRoutines;
 };
 
+export function readFinancialGoal(value: unknown): FinancialPreferences["priority"] | undefined {
+  if (typeof value === "string" && Object.hasOwn(financialPriorities, value)) {
+    return value as FinancialPreferences["priority"];
+  }
+}
+
 export function readFinancialPreferences(value: unknown): FinancialPreferences | undefined {
   if (!value || typeof value !== "object") return;
   const { priority, obstacle, routine } = value as Partial<FinancialPreferences>;
@@ -44,6 +52,8 @@ export type OnboardingAnswers = {
   accountDrafts: OnboardingAccountDraft[];
   portfolioDrafts: string[];
   completedAt: string | null;
+  goal?: FinancialPreferences["priority"];
+  modules?: ModulePreferences;
   preferences?: FinancialPreferences;
 };
 
