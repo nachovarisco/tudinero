@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChartNoAxesColumnIncreasing, Landmark, LogIn, LogOut, Moon, Plus, ReceiptText, Sun, WalletCards } from "lucide-react";
+import { BrandWordmark } from "@/components/brand-wordmark";
 import { useFinance } from "@/lib/finance-provider";
 import { supabase } from "@/lib/supabase";
 
@@ -17,7 +18,9 @@ const navigation = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const activeTab = navigation.findIndex(({ href }) => href === pathname);
   const { mode, setMode, user } = useFinance();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [dark, setDark] = useState(() => {
     if (typeof window === "undefined") return false;
     const saved = localStorage.getItem("mf-theme");
@@ -29,7 +32,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    function updateKeyboard() {
+      if (!viewport) return;
+      const editing = document.activeElement?.matches("input:not([type=radio], [type=checkbox]), textarea");
+      setKeyboardOpen(Boolean(editing && viewport.scale <= 1.05 && window.innerHeight - viewport.height > 140));
+    }
+
+    viewport.addEventListener("resize", updateKeyboard);
+    document.addEventListener("focusin", updateKeyboard);
+    document.addEventListener("focusout", updateKeyboard);
+    return () => {
+      viewport.removeEventListener("resize", updateKeyboard);
+      document.removeEventListener("focusin", updateKeyboard);
+      document.removeEventListener("focusout", updateKeyboard);
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute("content", dark ? "#111a15" : "#f6f5ed");
+    });
   }, [dark]);
 
   function toggleTheme() {
@@ -41,11 +67,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) return <>{children}</>;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-keyboard-open={keyboardOpen}>
       <a className="skip-link" href="#contenido">Ir al contenido</a>
       <header className="app-header">
         <div className="app-header-inner">
-          <Link href="/" className="brand-wordmark"><span className="brand-mark"><ReceiptText size={17} aria-hidden="true"/></span>Mis Finanzas</Link>
+          <Link href="/" className="brand-link" aria-label="Fluo, inicio"><BrandWordmark/></Link>
           <div className="app-header-tools">
             {user ? <>
               <button className="app-mode" type="button" aria-label={mode === "real" ? "Cambiar a demostración" : "Cambiar a datos reales"}
@@ -58,7 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <nav className="app-nav" aria-label="Navegación principal">
-        <div className="app-nav-inner">
+        <div className="app-nav-inner" data-active={activeTab >= 0} style={{ "--nav-position": Math.max(activeTab, 0) } as React.CSSProperties}>
           {navigation.map(({ href, label, icon: Icon }) => {
             const active = pathname === href;
             const register = href === "/registrar";

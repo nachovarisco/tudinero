@@ -1,8 +1,8 @@
-# Mis Finanzas
+# Fluo
 
 Aplicación privada para administración personal de finanzas. Incluye dashboard, historial, cuentas, inversiones y registro manual, desarrollada con Next.js App Router, TypeScript y Tailwind CSS.
 
-## Estado de la etapa 1
+## Estado de la aplicación
 
 - Interfaz mobile-first y responsive.
 - Modo claro y oscuro persistente.
@@ -12,7 +12,7 @@ Aplicación privada para administración personal de finanzas. Incluye dashboard
 - Preparación visual para lenguaje natural e IA.
 - Esquema SQL inicial para Supabase con RLS.
 - Manifest y service worker para instalación PWA.
-- Sin integración real de Supabase, OpenAI, bancos ni cotizaciones.
+- Datos reales y autenticación con Supabase. Cotizaciones públicas de referencia para criptomonedas y dólar argentino.
 
 ## Onboarding y registro de gastos
 
@@ -50,7 +50,7 @@ La clave anon de Supabase puede exponerse al navegador. Nunca colocar claves `se
 
 ## PWA en iPhone
 
-El proyecto incluye manifest, icono SVG, service worker y metadatos Apple. Recomendación: reemplazar `icon.svg` por iconos PNG de 192 px y 512 px antes de publicar en tiendas o usar la instalación avanzada de iOS.
+El proyecto incluye manifest, iconos PNG de 192 px y 512 px, service worker y metadatos Apple.
 
 1. Publicar la aplicación mediante HTTPS, por ejemplo con Vercel.
 2. Abrirla en Safari.

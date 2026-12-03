@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Plus, ReceiptText } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { AccountCreator } from "@/components/account-creator";
+import { BrandWordmark } from "@/components/brand-wordmark";
 import type { Account } from "@/lib/database";
 import { expenseMoney } from "@/lib/expense-entry";
 import { useFinance } from "@/lib/finance-provider";
@@ -133,11 +134,12 @@ function SignedInSetup({ userId }: { userId: string }) {
 
   return <main className="setup-shell">
     <header className="setup-header">
-      <div className="brand-wordmark"><span className="brand-mark"><ReceiptText size={17} aria-hidden="true"/></span>Mis Finanzas</div>
+      <BrandWordmark/>
       <button className="text-link" type="button" onClick={() => supabase?.auth.signOut().then(() => router.replace("/auth"))}>Salir</button>
     </header>
-    <div className="setup-progress" aria-label={step === "accounts" ? "Configuración, paso 1 de 2" : "Configuración, paso 2 de 2"} role="img">
-      <span className="complete"/><span className={step === "investments" ? "complete" : ""}/>
+    <div className="setup-progress">
+      <span>{step === "accounts" ? "Paso 1 de 2 · Cuentas" : "Paso 2 de 2 · Inversiones opcionales"}</span>
+      <div aria-hidden="true"><i className="complete"/><i className={step === "investments" ? "complete" : ""}/></div>
     </div>
     {step === "investments" && <button className="text-link setup-back" type="button" disabled={savingPortfolio || finishing} onClick={() => changeStep("accounts")}><ArrowLeft size={16} aria-hidden="true"/> Volver a cuentas</button>}
 
@@ -150,7 +152,7 @@ function SignedInSetup({ userId }: { userId: string }) {
         <div className="setup-fields">
           {!accounts && !loadError && <p role="status">Cargando tus cuentas…</p>}
           {!!accounts?.length && <ul className="setup-list" aria-label="Cuentas configuradas">{accounts.map((account) => <li key={account.id}><span>{account.name} · {account.currency}</span><strong>{expenseMoney(account.opening_balance, account.currency)} inicial</strong></li>)}</ul>}
-          {accounts && (accounts.length === 0 || showAccountForm) && <AccountCreator userId={userId}
+          {accounts && (accounts.length === 0 || showAccountForm) && <AccountCreator userId={userId} visualChoices
             onCreated={(account) => {
               setAccounts((items) => items?.some((item) => item.id === account.id) ? items : [...(items ?? []), account]);
               setShowAccountForm(false);
@@ -176,7 +178,7 @@ function SignedInSetup({ userId }: { userId: string }) {
           </form>}
           {!showPortfolioForm && <div className="setup-actions">
             {portfolios && <button className={portfolios.length ? "text-link" : "register-button"} type="button" disabled={finishing} onClick={() => setShowPortfolioForm(true)}><Plus size={17} aria-hidden="true"/> {portfolios.length ? "Agregar otra cartera" : "Crear mi primera cartera"}</button>}
-            <button type="button" className={portfolios?.length || loadError ? "register-button" : "text-link"} disabled={finishing} onClick={finish}>{finishing ? "Preparando tu resumen…" : portfolios?.length ? "Ir a mi resumen" : "Configurar inversiones más adelante"} <ArrowRight size={17} aria-hidden="true"/></button>
+            <button type="button" className={portfolios?.length || loadError ? "register-button" : "text-link"} disabled={finishing} onClick={finish}>{finishing ? "Preparando tu resumen…" : portfolios?.length ? "Ir a mi resumen" : "Ahora no, ir a mi resumen"} <ArrowRight size={17} aria-hidden="true"/></button>
           </div>}
           {finishError && <p className="error-message mt-3" role="alert">{finishError}</p>}
         </div>

@@ -1,40 +1,45 @@
 .expense-entry { width: 100%; color: var(--foreground); }
 .expense-entry fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.expense-entry-fields { display: grid; gap: 18px; }
+.expense-entry-fields { display: grid; gap: clamp(17px, 3vw, 23px); }
 .expense-entry-amount, .expense-field { display: grid; min-width: 0; gap: 6px; }
-.expense-entry-amount > label, .expense-field > label, .expense-field > span, .expense-categories legend { color: var(--muted); font-size: 13px; font-weight: 660; }
+.expense-entry-amount > label, .expense-field > label, .expense-field > span, .expense-categories legend { color: var(--muted); font-size: 14px; font-weight: 650; }
 
-.expense-entry-amount > div { min-height: 78px; display: flex; align-items: center; gap: 8px; padding: 3px 0 7px; border-bottom: 1px solid var(--border); }
-.expense-entry-amount > div > span { color: var(--accent); font-size: clamp(22px,5vw,35px); }
-.expense-entry-amount input { width: 100%; min-width: 0; border: 0; outline: none; color: inherit; font-size: clamp(41px,8vw,64px); line-height: 1.04; font-weight: 610; font-variant-numeric: tabular-nums; letter-spacing: -.065em; }
-.expense-entry-amount input::placeholder { color: color-mix(in srgb, var(--muted) 65%, var(--background)); }
+.expense-entry-amount > div { min-height: 78px; display: flex; align-items: baseline; gap: 7px; padding: 4px 0 10px; border-bottom: 1px solid var(--border); transition: border-color .18s ease, box-shadow .18s ease; }
+.expense-entry-amount > div > span { flex: none; color: var(--accent); font-size: clamp(24px,5vw,37px); font-weight: 550; }
+.expense-entry-amount input { flex: 1; min-width: 0; border: 0; outline: none; color: inherit; font-size: clamp(48px, 9vw, 72px); line-height: 1.03; font-weight: 590; letter-spacing: -.067em; }
+.expense-entry-amount input::placeholder { color: var(--muted); }
 .expense-entry-amount small { color: var(--muted); font-size: 12px; font-weight: 700; }
 .expense-entry-amount > div:focus-within { border-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
 
 .expense-categories legend { margin-bottom: 8px; }
-.expense-categories > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.expense-categories > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .expense-category { position: relative; }
 .expense-category input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.expense-category span { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 8px; border-block-end: 1px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 635; transition: background .18s ease, color .18s ease; }
+.expense-category span { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--foreground); font-size: 13px; font-weight: 620; transition: background .18s ease, border-color .18s ease, color .18s ease, transform .16s var(--ease-out); }
+.expense-category input:active + span { transform: scale(.97); }
 .expense-category input:checked + span { border-color: var(--accent); background: var(--accent-fill); color: var(--accent); }
 .expense-category input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.expense-field input, .expense-field select { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface); color: var(--foreground); font-size: 16px; }
+.expense-field input, .expense-field select { display: block; width: 100%; min-width: 0; min-height: 46px; padding: 8px 11px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--foreground); font-size: 16px; }
 .expense-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
 .expense-account-status { color: var(--muted); font-size: 13px; }
 .expense-entry-details { border-block: 1px solid var(--border); }
-.expense-entry-details summary { display: flex; align-items: center; justify-content: space-between; min-height: 43px; color: var(--accent); font-size: 13px; font-weight: 650; list-style: none; }
+.expense-entry-details summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; color: var(--accent); font-size: 14px; font-weight: 650; list-style: none; }
 .expense-entry-details summary::-webkit-details-marker { display: none; }
 .expense-entry-details summary svg { transition: transform .2s ease; }
 .expense-entry-details[open] summary svg { transform: rotate(180deg); }
 .expense-detail-fields { display: grid; gap: 10px; padding: 5px 0 10px; }
-.expense-entry-details[open] .expense-detail-fields { animation: app-enter .25s ease both; }
+.expense-entry-details[open] .expense-detail-fields { animation: app-enter .21s var(--ease-out); }
 .expense-entry-error { border-left: 2px solid var(--danger); padding: 7px 9px; color: var(--danger); font-size: 13px; }
 
-.expense-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 51px; padding: 0 13px; border-radius: 3px; background: var(--accent); color: var(--background); font-size: 15px; font-weight: 680; transition: background .18s ease; }
-.expense-action:hover { background: color-mix(in srgb, var(--accent) 85%, var(--foreground)); }
+.expense-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0 15px; border-radius: var(--radius-control) var(--radius-control) var(--radius-control) 6px; background: var(--lime); color: #16362a; font-size: 15px; font-weight: 690; transition: background .18s ease, transform .15s var(--ease-out); }
+.expense-action:hover { background: #cce68f; }
+.expense-action:active:not(:disabled) { transform: scale(.985); }
 .expense-action:disabled, fieldset:disabled .expense-action { opacity: .55; }
+@media (max-width: 380px) {
+  .expense-field-grid { grid-template-columns: 1fr; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .expense-action, .expense-category span, .expense-entry-details summary svg { transition: none; }
+  .expense-action, .expense-category span, .expense-entry-amount > div, .expense-entry-details summary svg { transition: none; }
   .expense-entry-details[open] .expense-detail-fields { animation: none; }
 }

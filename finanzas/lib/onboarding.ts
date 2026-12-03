@@ -64,6 +64,39 @@ export function getOnboardingStorageKey(userId?: string | null) {
   return userId ? `${onboardingStorageKey}:${userId}` : onboardingStorageKey;
 }
 
+type OnboardingDraft = { step: number; choices: Partial<FinancialPreferences> };
+
+export function loadOnboardingDraft(userId?: string): OnboardingDraft | undefined {
+  if (typeof window === "undefined") return;
+  try {
+    const saved = localStorage.getItem(`${getOnboardingStorageKey(userId)}:draft`);
+    if (!saved) return;
+    const draft = JSON.parse(saved) as Partial<OnboardingDraft>;
+    if (typeof draft.step !== "number" || !Number.isInteger(draft.step) || draft.step < 0) return;
+    const { priority, obstacle, routine } = draft.choices ?? {};
+    return {
+      step: draft.step,
+      choices: {
+        ...(priority && Object.hasOwn(financialPriorities, priority) ? { priority } : {}),
+        ...(obstacle && Object.hasOwn(financialObstacles, obstacle) ? { obstacle } : {}),
+        ...(routine && Object.hasOwn(financialRoutines, routine) ? { routine } : {}),
+      },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveOnboardingDraft(draft: OnboardingDraft | undefined, userId?: string) {
+  try {
+    const key = `${getOnboardingStorageKey(userId)}:draft`;
+    if (draft) localStorage.setItem(key, JSON.stringify(draft));
+    else localStorage.removeItem(key);
+  } catch {
+    // A browser with storage disabled can still continue through onboarding.
+  }
+}
+
 export function loadOnboarding(userId?: string | null): OnboardingAnswers {
   if (typeof window === "undefined") return emptyOnboardingAnswers;
   try {

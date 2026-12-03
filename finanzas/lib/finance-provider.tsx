@@ -88,8 +88,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   return (
     <FinanceContext.Provider value={{ mode, setMode, session, user: session?.user ?? null, loading, configured: Boolean(supabase), recoveringPassword, finishPasswordRecovery }}>
       {loading ? (
-        <div className="grid min-h-screen place-items-center bg-[var(--background)] px-6 text-center text-sm text-[var(--muted)]">
-          Preparando tu espacio privado...
+        <div className="app-loading" role="status">
+          <span aria-hidden="true"/> Preparando tu espacio…
         </div>
       ) : children}
     </FinanceContext.Provider>

@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ReceiptText } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Check } from "lucide-react";
+import { BrandWordmark } from "@/components/brand-wordmark";
 import { useFinance } from "@/lib/finance-provider";
 import { financialSetupHref, hasActiveAccount } from "@/lib/financial-setup";
 import {
-  financialObstacles, financialPriorities, financialRoutines, loadOnboarding,
-  readFinancialPreferences, saveOnboarding, type FinancialPreferences, type OnboardingAnswers,
+  financialObstacles, financialPriorities, financialRoutines, loadOnboarding, loadOnboardingDraft,
+  readFinancialPreferences, saveOnboarding, saveOnboardingDraft, type FinancialPreferences, type OnboardingAnswers,
 } from "@/lib/onboarding";
 import { supabase } from "@/lib/supabase";
 import "./onboarding-responsive.css";
@@ -23,11 +24,22 @@ const lastStep = questions.length + 1;
 type Destination = "/" | "/auth?register=1";
 
 export default function OnboardingPage() {
+  const { user } = useFinance();
+  return <OnboardingFlow key={user?.id ?? "demo"}/>;
+}
+
+function OnboardingFlow() {
   const router = useRouter();
   const { user, setMode } = useFinance();
-  const [step, setStep] = useState(0);
+  const [draft] = useState(() => loadOnboardingDraft(user?.id));
+  const [choices, setChoices] = useState<Partial<FinancialPreferences>>(() => ({
+    ...readFinancialPreferences(loadOnboarding(user?.id).preferences), ...draft?.choices,
+  }));
+  const [step, setStep] = useState(() => {
+    const unanswered = questions.findIndex(({ field }) => !choices[field]);
+    return Math.min(draft?.step ?? 0, unanswered === -1 ? lastStep : unanswered + 1);
+  });
   const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const [choices, setChoices] = useState<Partial<FinancialPreferences>>(() => readFinancialPreferences(loadOnboarding(user?.id).preferences) ?? {});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
@@ -36,6 +48,9 @@ export default function OnboardingPage() {
   const question = questions[step - 1];
   const preferences = readFinancialPreferences(choices);
   const isResult = step === lastStep && preferences;
+  const selectedPriority = choices.priority ? financialPriorities[choices.priority] : undefined;
+  const selectedObstacle = choices.obstacle ? financialObstacles[choices.obstacle] : undefined;
+  const selectedRoutine = choices.routine ? financialRoutines[choices.routine] : undefined;
 
   useEffect(() => {
     if (step === 0) return;
@@ -47,6 +62,13 @@ export default function OnboardingPage() {
     setError("");
     setDirection(value < step ? "back" : "forward");
     setStep(value);
+    saveOnboardingDraft({ step: value, choices }, user?.id);
+  }
+
+  function choose(field: keyof FinancialPreferences, value: string) {
+    const next = { ...choices, [field]: value };
+    setChoices(next);
+    saveOnboardingDraft({ step, choices: next }, user?.id);
   }
 
   async function finish(destination: Destination, applyPreferences = false) {
@@ -81,6 +103,7 @@ export default function OnboardingPage() {
         if (updateError) throw updateError;
       }
       saveOnboarding(answers, user?.id);
+      if (newPreferences || step === 0) saveOnboardingDraft(undefined, user?.id);
       setMode(user ? "real" : "demo");
       router.push(next);
     } catch {
@@ -94,7 +117,7 @@ export default function OnboardingPage() {
     <main className="welcome">
       <div className="welcome-container">
         <header className="welcome-header">
-          <div className="brand-wordmark"><span className="brand-mark"><ReceiptText size={18} aria-hidden="true"/></span>Mis Finanzas</div>
+          <BrandWordmark/>
           {user
             ? <button className="welcome-link" type="button" disabled={saving} onClick={() => finish("/")}>Mi resumen <ArrowUpRight size={16} aria-hidden="true"/></button>
             : <Link className="welcome-link" href="/auth?register=0">Iniciar sesión <ArrowUpRight size={16} aria-hidden="true"/></Link>}
@@ -102,16 +125,19 @@ export default function OnboardingPage() {
 
         {step > 0 && <div className="welcome-flow-nav">
           <button className="welcome-link" type="button" disabled={saving} onClick={() => changeStep(step - 1)}><ArrowLeft size={17} aria-hidden="true"/> Volver</button>
-          <div className="welcome-progress" role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0}
-            aria-valuemax={questions.length} aria-valuenow={questions.length - questions.filter(({ field }) => !choices[field]).length}>
-            {questions.map(({ field }, index) => <span key={field} data-active={step === index + 1} data-done={Boolean(choices[field])}/>)}
+          <div className="welcome-progress">
+            <span>{isResult ? "Tu plan" : `Paso ${step} de ${questions.length}`}</span>
+            <div role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0}
+              aria-valuemax={questions.length} aria-valuenow={questions.length - questions.filter(({ field }) => !choices[field]).length}>
+              {questions.map(({ field }, index) => <span key={field} data-active={step === index + 1} data-done={Boolean(choices[field])}/>)}
+            </div>
           </div>
         </div>}
 
         <div className="welcome-layout" data-step={step} data-direction={direction}>
           <section key={`copy-${step}`} className="welcome-content">
             {step === 0 && <>
-              <h1>Tené claro qué pasa con <em>tu plata.</em></h1>
+              <h1>Tu dinero. <em>Tu ritmo.</em></h1>
               <p>Respondé tres preguntas para armar un resumen que empiece por lo que vos querés entender.</p>
               <div className="welcome-actions">
                 <button className="welcome-primary" type="button" onClick={() => changeStep(1)}>Personalizar mi resumen <ArrowRight size={20} aria-hidden="true"/></button>
@@ -126,7 +152,7 @@ export default function OnboardingPage() {
                 {Object.entries(question.options).map(([value, option]) => (
                   <label key={value} className="welcome-choice">
                     <input type="radio" name={question.field} value={value} checked={choices[question.field] === value}
-                      onChange={() => setChoices((current) => ({ ...current, [question.field]: value }))}/>
+                      onChange={() => choose(question.field, value)}/>
                     <span>{option.label}</span><span className="welcome-choice-mark"><Check size={17} aria-hidden="true"/></span>
                   </label>
                 ))}
@@ -151,10 +177,22 @@ export default function OnboardingPage() {
             {error && <p className="welcome-error" role="alert">{error}</p>}
           </section>
 
-          <div key={`scene-${step}`} className="welcome-scene" data-scene={step} aria-hidden="true">
-            <div className="welcome-scene-art"><i/><i/><i/><i/><i/></div>
-            {step === 0 && <span className="welcome-scene-label">Gastos, cuentas e inversiones</span>}
-          </div>
+          {step === 0 ? <div className="welcome-scene welcome-art" aria-hidden="true"><i/><i/><i/></div>
+            : <aside key={step} className="welcome-scene welcome-preview" aria-label="Vista previa de tu configuración">
+              {(step === 1 || isResult) && <>
+                <span>Así empieza tu resumen</span>
+                <strong>{selectedPriority?.metric ?? "Tu cifra principal"}</strong>
+                <div className="welcome-preview-flow" aria-hidden="true"><i/><i/><i/></div>
+              </>}
+              {step === 2 && <>
+                <span>Primer acceso recomendado</span>
+                <div className="welcome-preview-action"><strong>{selectedObstacle?.action ?? "Tu primer paso"}</strong><ArrowUpRight size={24} aria-hidden="true"/></div>
+              </>}
+              {step === 3 && <>
+                <CalendarDays size={25} aria-hidden="true"/>
+                <div><span>Tu rutina de registro</span><strong>{selectedRoutine?.label ?? "Tu momento del día"}</strong></div>
+              </>}
+            </aside>}
         </div>
       </div>
     </main>

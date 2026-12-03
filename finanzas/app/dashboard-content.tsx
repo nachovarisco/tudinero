@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Plus, ReceiptText } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, ChevronDown, Plus, ReceiptText } from "lucide-react";
 import {
   financialObstacles, financialPriorities, financialRoutines, loadOnboarding,
   readFinancialPreferences, type FinancialPreferences,
@@ -196,10 +196,25 @@ export default function DashboardContent() {
       type: item.type, amount: item.amount, currency: item.currency, positive: isIncome(item.type),
     }));
   const accounts = (demo ? demoBalances : balances ?? []).filter((account) => account.currency === currency).sort((first, second) => second.balance - first.balance);
+  const spendingBreakdown = <details className="overview-disclosure" open={priority === "spending" && categories.length > 0}>
+    <summary>Gastos por categoría <ChevronDown size={17} aria-hidden="true"/></summary>
+    <div className="overview-disclosure-content">
+      <TotalsList key={`${period}:${currency}`} rows={categories} currency={currency} empty={activity?.error ? "No pudimos cargar tus gastos." : "Anotá un gasto para empezar a ver en qué usás tu plata."}/>
+    </div>
+  </details>;
+  const accountBreakdown = <details className="overview-disclosure" open={priority === "accounts" && accounts.length > 0}>
+    <summary>Saldo por cuenta <ChevronDown size={17} aria-hidden="true"/></summary>
+    <div className="overview-disclosure-content">
+      {accounts.length ? <ul className="overview-balances">{accounts.map((account, index) => <li key={`${account.name}:${index}`}><span>{account.name}</span><strong>{expenseMoney(account.balance, currency)}</strong></li>)}</ul>
+        : <p className="overview-empty">{accountData?.error ? "No pudimos cargar tus cuentas." : "Cuando agregues una cuenta, su saldo va a aparecer acá."}</p>}
+      <Link className="text-link overview-accounts-link" href="/cuentas">Ver cuentas <ArrowRight size={15} aria-hidden="true"/></Link>
+    </div>
+  </details>;
 
   return <div className="overview">
     <header className="overview-heading">
-      <div><h1 className="page-title">Tu resumen</h1>{demo && <p className="overview-demo">Demostración</p>}</div>
+      <h1 className="page-title">Tu resumen</h1>
+      {demo && <p className="overview-demo">Datos de demostración</p>}
       {!demo && <div className="overview-controls">
         <label><span className="sr-only">Período</span><select className="filter-select" value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
           {periodOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -213,17 +228,16 @@ export default function DashboardContent() {
       <div className="overview-hero-content">
         <p>{financialPriorities[priority].metric} <span>{currency}</span></p>
         <strong key={`${priority}:${heroValue}`} className="overview-value">{heroValue}</strong>
-        <Link className="overview-hero-action" href="/registrar"><Plus size={17} aria-hidden="true"/> Anotar gasto <ArrowUpRight size={16} aria-hidden="true"/></Link>
+        <Link className="overview-hero-action" href="/registrar"><Plus size={18} aria-hidden="true"/> Anotar gasto</Link>
       </div>
       {(demo || movements?.some((movement) => movement.currency === currency)) && <div className="overview-trend" key={`${priority}:${currency}`} role="img" aria-label={`${trendLabels[priority]} de los últimos seis meses`}>
         <span>{trendLabels[priority]} · {demo ? "ejemplo" : "últimos 6 meses"}</span>
-        <ResponsiveContainer width="100%" height={112} minWidth={0}>
+        <ResponsiveContainer width="100%" height={128} minWidth={0}>
           <AreaChart data={trend} margin={{ top: 8, right: 4, left: 4, bottom: 1 }}>
-            <defs><linearGradient id="overview-flow" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#c3e4b2" stopOpacity=".34"/><stop offset="100%" stopColor="#c3e4b2" stopOpacity="0"/></linearGradient></defs>
-            <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#b9cdbf", fontSize: 10 }} height={20}/>
-            <Tooltip contentStyle={{ borderRadius: 0, background: "#19372b", border: "1px solid #668575", color: "#f0f6ed" }} itemStyle={{ color: "#eff7ed" }}
+            <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "var(--hero-muted)", fontSize: 12 }} height={23}/>
+            <Tooltip contentStyle={{ borderRadius: 10, background: "var(--hero)", border: "1px solid var(--hero-muted)", color: "var(--hero-ink)" }} itemStyle={{ color: "var(--hero-ink)" }}
               formatter={(value) => [expenseMoney(Number(value), currency), trendLabels[priority]]}/>
-            <Area type="monotone" dataKey={priority} stroke="#c9e9b6" fill="url(#overview-flow)" strokeWidth={2} isAnimationActive={false}/>
+            <Area type="monotone" dataKey={priority} stroke="var(--lime)" fill="var(--lime)" fillOpacity={0.07} strokeWidth={2} isAnimationActive={false}/>
           </AreaChart>
         </ResponsiveContainer>
       </div>}
@@ -255,12 +269,7 @@ export default function DashboardContent() {
       <Link className="text-link" href={nextStep.href}>{nextStep.action}<ArrowRight size={16} aria-hidden="true"/></Link>
     </section>}
 
-    <div className="overview-sections" data-focus={priority}>
-      <section className="overview-section overview-spending">
-        <header><h2>Gastos por categoría</h2></header>
-        <TotalsList key={`${period}:${currency}`} rows={categories} currency={currency} empty={activity?.error ? "No pudimos cargar tus gastos." : "Anotá un gasto para empezar a ver en qué usás tu plata."}/>
-      </section>
-
+    <div className="overview-sections">
       <section className="overview-section overview-recent">
         <header><h2>Últimos movimientos</h2><Link className="text-link" href="/historial">Ver todos <ArrowRight size={15} aria-hidden="true"/></Link></header>
         {recent.length ? <ul className="overview-activity">
@@ -275,20 +284,17 @@ export default function DashboardContent() {
         </ul> : <p className="overview-empty">{activity?.error ? "No pudimos cargar tus movimientos." : movements ? "Todavía no hay movimientos." : "Cargando movimientos…"}</p>}
       </section>
 
-      <section className="overview-section overview-accounts">
-        <header><h2>Saldo por cuenta</h2><Link className="text-link" href="/cuentas">Ver cuentas <ArrowRight size={15} aria-hidden="true"/></Link></header>
-        {accounts.length ? <ul className="overview-balances">{accounts.map((account, index) => <li key={`${account.name}:${index}`}><span>{account.name}</span><strong>{expenseMoney(account.balance, currency)}</strong></li>)}</ul>
-          : <p className="overview-empty">{accountData?.error ? "No pudimos cargar tus cuentas." : "Cuando agregues una cuenta, su saldo va a aparecer acá."}</p>}
-      </section>
-    </div>
-
-    {!demo && (stats.incomeSources.length > 0 || stats.transfers.length > 0) && <details className="overview-details">
-      <summary>Ver más del período</summary>
-      <div className="overview-breakdown">
-        <section><h2>Principales ingresos</h2><TotalsList rows={stats.incomeSources.slice(0, 5)} currency={currency} empty="Todavía no hay ingresos en este período."/></section>
-        <section><h2>Destinos de transferencias</h2><TotalsList rows={stats.transfers.slice(0, 5)} currency={currency} empty="Todavía no hay transferencias en este período."/></section>
+      <div className="overview-secondary">
+        {priority === "accounts" ? <>{accountBreakdown}{spendingBreakdown}</> : <>{spendingBreakdown}{accountBreakdown}</>}
+        {!demo && (stats.incomeSources.length > 0 || stats.transfers.length > 0) && <details className="overview-disclosure">
+          <summary>Ver más del período <ChevronDown size={17} aria-hidden="true"/></summary>
+          <div className="overview-disclosure-content overview-breakdown">
+            <section><h2>Principales ingresos</h2><TotalsList rows={stats.incomeSources.slice(0, 5)} currency={currency} empty="Todavía no hay ingresos en este período."/></section>
+            <section><h2>Destinos de transferencias</h2><TotalsList rows={stats.transfers.slice(0, 5)} currency={currency} empty="Todavía no hay transferencias en este período."/></section>
+          </div>
+        </details>}
       </div>
-    </details>}
+    </div>
     <Link className="overview-customize text-link" href="/onboarding">Personalizar mi resumen <ArrowUpRight size={15} aria-hidden="true"/></Link>
   </div>;
 }
